@@ -1,0 +1,11 @@
+# Render Blueprint: hosts Dead Drop Brawler as a free static site.
+services:
+  - type: web
+    name: dead-drop-brawler
+    runtime: static
+    buildCommand: mkdir -p site && cp index.html site/index.html && cp privacy.html site/privacy.html
+    staticPublishPath: ./site
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache
