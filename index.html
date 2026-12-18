@@ -681,7 +681,7 @@ function update(dt) {
   const sub = 2, h = dt / sub;
   for (let s = 0; s < sub; s++) { for (const f of fighters.slice()) stepFighter(f, h); for (const q of fighters) if (q === fighters[0] || q.remote) { const p = q.in; p.atk = p.spear = p.roll = p.hook = p.item = p.taunt = p.special = false; } }
   for (let i = fighters.length - 1; i >= 1; i--) if (fighters[i].gone) fighters.splice(i, 1);
-  stepItems(dt); stepThings(dt); stepEvents(dt); stepArrows(dt); stepFx(dt); recordFrame(dt); tutorialTick(dt);
+  stepItems(dt); stepThings(dt); stepEvents(dt); stepArrows(dt); stepFx(dt); recordFrame(dt); tutorialTick(dt); matchClock();
   for (const p of stage.props) if (p.squash > 0) p.squash -= dt;
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if ((p.life -= dt) <= 0) { parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= 260 * dt; p.z += p.vz * dt; if (p.z < 0) { p.z = 0; p.vz = 0; } p.vy += p.g * dt; }
   for (let i = pops.length - 1; i >= 0; i--) if ((pops[i].t += dt) > 1.1) pops.splice(i, 1);
@@ -1184,7 +1184,7 @@ function bnSend(id, ch, obj) {
 const bnEach = (ch, obj) => { for (const e of BN.roster) if (e.id !== BN.me) bnSend(e.id, ch, obj); };
 const bnPick = () => ({ name: BN.name, chr: G.chr, main: G.main, alt: G.alt });
 function bnRoll() { const a = STAGES.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, 4); }
-function bnRosterMsg() { return { t: 'roster', kind: BN.kind, tm: BN.teamsOn ? 1 : 0, cd: BN.cd || 0, cap: BN.cap, auto: BN.autoStart ? 1 : 0, ranked: G.ranked | 0, roster: BN.roster, stage: BN.stageSel, target: G.target, hearts: G.hearts, zombies: G.zombies, cands: BN.cands, votes: BN.votes }; }
+function bnRosterMsg() { return { t: 'roster', ffa: G.ffa ? 1 : 0, kind: BN.kind, tm: BN.teamsOn ? 1 : 0, cd: BN.cd || 0, cap: BN.cap, auto: BN.autoStart ? 1 : 0, ranked: G.ranked | 0, roster: BN.roster, stage: BN.stageSel, target: G.target, hearts: G.hearts, zombies: G.zombies, cands: BN.cands, votes: BN.votes }; }
 function bnVote(i) { if (!BN.cands.includes(i)) return; if (BN.role === 'host') { BN.votes[BN.me] = i; bnEach('safe', bnRosterMsg()); } else if (BN.role === 'client' && BN.hostId) { BN.votes[BN.me] = i; bnSend(BN.hostId, 'safe', { t: 'vote', s: i }); } tone(700, 1000, 0.08, 0.1, 'square'); }
 // the map that got the most votes wins; a tie is settled by a coin flip between the tied maps
 function bnPickMap() {
@@ -1263,8 +1263,8 @@ function netHostTick(dt) {
 
 // ---- the friend's side
 function bnClientGot(from, m) {
-  if (m.t === 'welcome') { BN.joined = true; BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes || {}; } G.target = m.target || G.target; BN.stageSel = m.stage || 0; BN.err = ''; G.scene = (m.auto && BN.roster.length < BN.cap) ? 'queue' : 'lobby'; hits = []; BN.status = ''; }
-  else if (m.t === 'roster') { BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; BN.cd = +m.cd || 0; if (G.scene === 'queue' && BN.roster.length >= BN.cap && BN.joined) { G.scene = 'lobby'; hits = []; } if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes && typeof m.votes === 'object' ? m.votes : {}; } BN.stageSel = m.stage | 0; G.target = m.target || G.target; if (typeof m.hearts === 'number') G.hearts = m.hearts | 0; G.zombies = m.zombies | 0; }
+  if (m.t === 'welcome') { BN.joined = true; BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; G.ffa = !!m.ffa; if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes || {}; } G.target = m.target || G.target; BN.stageSel = m.stage || 0; BN.err = ''; G.scene = (m.auto && BN.roster.length < BN.cap) ? 'queue' : 'lobby'; hits = []; BN.status = ''; }
+  else if (m.t === 'roster') { BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; G.ffa = !!m.ffa; BN.cd = +m.cd || 0; if (G.scene === 'queue' && BN.roster.length >= BN.cap && BN.joined) { G.scene = 'lobby'; hits = []; } if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes && typeof m.votes === 'object' ? m.votes : {}; } BN.stageSel = m.stage | 0; G.target = m.target || G.target; if (typeof m.hearts === 'number') G.hearts = m.hearts | 0; G.zombies = m.zombies | 0; }
   else if (m.t === 'full') { BN.err = 'That room is full or already playing.'; bnLeave(); }
   else if (m.t === 'start') clientStart(m);
   else if (m.t === 'pq') { if (BN.kind === 'party' && BN.role === 'client' && [2, 3].includes(m.size | 0)) rqStart(m.size | 0, { pty: BN.code, pn: BN.roster.length, at: +m.at || Date.now() }); }
@@ -1300,7 +1300,7 @@ function clientApply(s) {
   while (stage.shrinks < s.sh && stage.shrinks < 4) shrinkStage();
   stage.slip = !!s.sl; stage.tint = s.tn; G.ev = s.ev ? { e: EVENTS.find(q => q.id === s.ev[0]) || EVENTS[0], t: s.ev[1], did: !!s.ev[2] } : null; G.wind = s.wd ? { a: s.wd[0], t: s.wd[1] } : null; G.quake = s.qk ? 1 : 0;
   if (s.sk > shake) shake = s.sk; G.target = s.tg;
-  G.hl = s.hl | 0; G.teams = s.gt | 0; G.ranked = s.rk | 0; if (s.ov) { const w = BN.objs[s.ov[0]]; if (w) { if (!G.over) { G.over = { winner: w, t: s.ov[1], pod: (s.ov[2] || []).map(n => BN.objs[n]).filter(Boolean), team: w.team };  statsRecord(w); } else G.over.t = Math.max(G.over.t, s.ov[1]); } } else G.over = null;
+  if (typeof s.st === 'number') stage.t = s.st; G.hl = s.hl | 0; G.teams = s.gt | 0; G.ranked = s.rk | 0; if (s.ov) { const w = BN.objs[s.ov[0]]; if (w) { if (!G.over) { G.over = { winner: w, t: s.ov[1], pod: (s.ov[2] || []).map(n => BN.objs[n]).filter(Boolean), team: w.team };  statsRecord(w); } else G.over.t = Math.max(G.over.t, s.ov[1]); } } else G.over = null;
 }
 function clientSendInput(dt) {
   BN.inT -= dt; const me = fighters[0]; if (!me || BN.inT > 0) return; BN.inT = 1 / 30; if (!BN.hostId) return;
@@ -1350,7 +1350,7 @@ function bnOnMsg(from, m) { if (BN.role === 'host') bnHostGot(from, m); else if 
 function bnId() { const a = new Uint8Array(8); (typeof crypto !== 'undefined' && crypto.getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256)); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
 function bnMakeRT(urls) { const rt = new BrokerRT(urls); rt.on('broadcast', ({ event, payload }) => { if (event === 'rtc') bnOnSignal(payload); }); const see = s => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.host) BN.hostId = k; } }; rt.on('presence_state', see); rt.on('presence_diff', d => { if (d.joins) see(d.joins); }); return rt; }
 async function bnCreate(forced, cap, kind) {
-  const fm = BN.forceMe; bnLeave(true); BN.err = ''; BN.status = 'Making a room...'; BN.me = fm || bnId(); BN.kind = kind || 'room'; BN.teamsOn = false; BN.plan = null; if (BN.kind !== 'ranked') { G.ranked = 0; G.botMatch = false; } let code = forced || ''; if (!code) for (let i = 0; i < 5; i++) code += ROOM_CHARS[Math.random() * ROOM_CHARS.length | 0]; BN.code = code; BN.role = 'host'; BN.cap = cap || (kind === 'party' ? 3 : 6);
+  const fm = BN.forceMe; bnLeave(true); if (!fm) G.ffa = false; BN.err = ''; BN.status = 'Making a room...'; BN.me = fm || bnId(); BN.kind = kind || 'room'; BN.teamsOn = false; BN.plan = null; if (BN.kind !== 'ranked') { G.ranked = 0; G.botMatch = false; } let code = forced || ''; if (!code) for (let i = 0; i < 5; i++) code += ROOM_CHARS[Math.random() * ROOM_CHARS.length | 0]; BN.code = code; BN.role = 'host'; BN.cap = cap || (kind === 'party' ? 3 : 6);
   try { const rt = bnMakeRT(BROKERS); await rt.join('brawl-' + code, BN.me); rt.track({ name: BN.name, host: 1 }); BN.rt = rt; rt.onclose = () => { }; bnHostInit(code); BN.status = ''; }
   catch (e) { BN.err = 'Could not reach the room servers. Check your internet.'; bnLeave(); }
 }
@@ -2177,7 +2177,9 @@ const myTeam = () => (fighters[0] && fighters[0].team != null ? fighters[0].team
 // team + rank results at the end of a match
 const _statsRecord = statsRecord;
 statsRecord = function (winner) {
-  if (G.over && !G.over.rk && G.ranked && !G.tut && !G.botMatch) { const won = G.teams ? (winner && winner.team === myTeam()) : winner === fighters[0]; G.over.rk = rankMatch(!!won, G.ranked); }
+  if (G.over && !G.over.rk && G.ranked && !G.tut && !G.botMatch) {
+    if (G.ffa) { const place = G.over.pod ? G.over.pod.indexOf(fighters[0]) : (winner === fighters[0] ? 0 : 9); if (place === 0) G.over.rk = rankMatch(true, 3); else if (place >= 3 || place < 0) G.over.rk = rankMatch(false, 1); }      // free for all: the winner climbs, the bottom half drops, 2nd and 3rd place stay
+    else { const won = G.teams ? (winner && winner.team === myTeam()) : winner === fighters[0]; G.over.rk = rankMatch(!!won, G.ranked); } }
   return _statsRecord(winner);
 };
 // ---- host/offline: put fighters into teams at the start of a round
@@ -2193,7 +2195,7 @@ function rqBots() {
 function queueScreen() {
   const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
   const N = RQ.size * 2, got = Math.min(N, Object.keys(RQ.members).length), el = Math.floor(T - RQ.t0), dots = '.'.repeat(1 + Math.floor(T * 2) % 3);
-  write(RQ.phase === 'found' ? 'MATCH FOUND!' : 'SEARCHING FOR ' + RQ.size + 'v' + RQ.size + dots, mid, small ? 40 : 70, '#ffe04a', small ? 22 : 32);
+  write(RQ.phase === 'found' ? 'MATCH FOUND!' : 'SEARCHING FOR ' + (RQ.ffa ? 'FREE FOR ALL' : RQ.size + 'v' + RQ.size) + dots, mid, small ? 40 : 70, '#ffe04a', small ? 22 : 32);
   write(RQ.phase === 'found' ? 'Connecting to the other players...  ' + (BN.joined || BN.role === 'host' ? BN.roster.length : 0) + ' of ' + N : got + ' of ' + N + ' players found', mid, small ? 72 : 112, '#ffffff', small ? 13 : 16);
   for (let i = 0; i < N; i++) { const x = mid - (N * 34) / 2 + i * 34 + 17, y = small ? 110 : 160; box(x - 13, y - 13, 26, 26, i < got ? (i % 2 ? '#2a4a8a' : '#8a2a3a') : '#161a30'); if (i < got) write(String(i + 1), x, y, '#ffffff', 12); }
   write('Waiting: ' + el + 's   -   points go up when you win and down when you lose', mid, small ? 150 : 210, '#9aa4d8', small ? 10 : 12);
@@ -2212,11 +2214,24 @@ function onlineScreen() {
   button(lx + 10, y0 + 30, pw - 20, bh, 'MAKE A ROOM  (UP TO 6)', '#2c9a50', () => { bnCreate(); }, small ? 12 : 14); button(lx + 10, y0 + 30 + bh + gap, pw - 20, bh, 'MAKE A PARTY  (UP TO 3)', '#c8802a', () => { bnCreate(null, 3, 'party'); }, small ? 12 : 14); button(lx + 10, y0 + 30 + 2 * (bh + gap), pw - 20, bh, 'JOIN WITH A CODE', '#3a5a9a', () => askText('TYPE THE ROOM OR PARTY CODE', '', 5, 'code', c => bnJoin(c)), small ? 12 : 14);
   write('Friends games never change your rank.', lx + pw / 2, y0 + 30 + 3 * (bh + gap) + 6, '#9aa4d8', small ? 9 : 10);
   rankBadge(rx + 10, y0 + 28, pw - 20); const bw3 = (pw - 20 - 12) / 3; ['1v1', '2v2', '3v3'].forEach((t, i) => button(rx + 10 + i * (bw3 + 6), y0 + 28 + 34 + gap, bw3, bh + 6, t, '#c8802a', () => rqStart(i + 1), small ? 14 : 17));
-  write('Win to climb, lose to drop.', rx + pw / 2, y0 + 28 + 34 + gap + bh + 22, '#9aa4d8', small ? 9 : 10); write('Higher ranks unlock more fighters.', rx + pw / 2, y0 + 28 + 34 + gap + bh + 22 + (small ? 11 : 14), '#9aa4d8', small ? 9 : 10);
+  { const fy = y0 + 28 + 34 + gap + bh + 6 + 8; button(rx + 10, fy, pw - 20, bh, 'FFA  -  FREE FOR ALL (6 PLAYERS)', '#a83a8a', () => rqStart(0), small ? 12 : 14); write('Win to climb, lose to drop. Higher ranks unlock more fighters.', rx + pw / 2, fy + bh + (small ? 11 : 14), '#9aa4d8', small ? 9 : 10); }
   const by = H - (small ? 46 : 58), n = 4, bw = Math.min(150, (W - 20 - (n - 1) * 6) / n), x0 = mid - (n * bw + (n - 1) * 6) / 2, h = small ? 32 : 40;
   button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12); button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
   button(x0 + 2 * (bw + 6), by, bw, h, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 12); button(x0 + 3 * (bw + 6), by, bw, h, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') : 'SIGN IN', '#3a5a9a', () => { if (Acct.user) { G.scene = 'friends'; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 12);
   if (BN.status) write(BN.status, mid, H - (small ? 62 : 78), '#ffe04a', small ? 11 : 14); if (BN.err) write(BN.err, mid, H - (small ? 62 : 78), '#ff7a6a', small ? 10 : 13);
+}
+
+// ---------------------------------------------------------------- every match lasts at most 8 minutes: then the most hearts wins
+const MATCH_SECS = 480;
+const matchLeft = () => Math.max(0, MATCH_SECS - (stage.t || 0));
+function matchClock() {
+  if (G.over || G.tut || G.demo || G.scene !== 'play' || BN.role === 'client') return; if ((stage.t || 0) < MATCH_SECS) return;
+  const all = fighters.filter(f => f.kind !== 'wild'); if (all.length < 2) return;
+  const score = f => (G.hl ? Math.max(0, f.hearts === undefined ? G.hl : f.hearts) * 1000 : (f.kos | 0) * 1000) - Math.min(900, f.pct || 0) + (f.out ? -5000 : 0) + (f === fighters[0] ? 0.001 : 0);
+  let order;
+  if (G.teams) { const ts = [0, 1].map(t => all.filter(f => f.team === t).reduce((a, f) => a + score(f), 0)), top = ts[0] >= ts[1] ? 0 : 1; order = all.slice().sort((a, b) => (b.team === top ? 1 : 0) - (a.team === top ? 1 : 0) || score(b) - score(a)); }
+  else order = all.slice().sort((a, b) => score(b) - score(a));
+  const winner = order[0]; G.over = { winner, t: 0, pod: order, team: winner.team, timeUp: true }; popText(SW / 2, 80, 'TIME IS UP!', '#ffe04a', true); [330, 262, 196].forEach((fr, i) => tone(fr, fr * 0.8, 0.4, 0.2, 'sawtooth', i * 0.25)); statsRecord(winner);
 }
 
 
@@ -2240,19 +2255,19 @@ function rqPlan(list, S, relax, fill) {
 // ---- queue: replaces the earlier version (parties, quiet fill-in players)
 async function rqStart(size, opt) {
   if (!Acct.ready()) { confirmBox('SIGN IN FOR RANKED', ['Ranked matches need an account,', 'so your rank is kept safe.', 'Sign in or make a free account?'], 'SIGN IN', () => openAccount()); return; }
-  opt = opt || {}; rqCancel(true); RQ.size = size; RQ.t0 = T; RQ.phase = 'search'; RQ.msg = ''; RQ.members = {}; RQ.key = ''; RQ.stable = 0; RQ.me = bnId(); RQ.pty = opt.pty || ''; RQ.pn = opt.pn || 1; RQ.at = opt.at || Date.now(); G.scene = 'queue'; hits = [];
+  opt = opt || {}; rqCancel(true); RQ.ffa = size === 0; if (RQ.ffa) { size = 3; opt = {}; } RQ.size = size; RQ.t0 = T; RQ.phase = 'search'; RQ.msg = ''; RQ.members = {}; RQ.key = ''; RQ.stable = 0; RQ.me = bnId(); RQ.pty = opt.pty || ''; RQ.pn = opt.pn || 1; RQ.at = opt.at || Date.now(); G.scene = 'queue'; hits = [];
   try {
     const rt = new BrokerRT(BROKERS); const see = (s) => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.q) RQ.members[k] = m; } };
     rt.on('presence_state', s => see(s)); rt.on('presence_diff', d => { if (d.joins) see(d.joins); if (d.leaves) for (const k in d.leaves) delete RQ.members[k]; });
-    await rt.join('brawl-q-v2-' + size, RQ.me); if (RQ.phase !== 'search') { rt.close(); return; } rt.track({ q: 1, name: BN.name, at: RQ.at, pty: RQ.pty, pn: RQ.pn }); RQ.rt = rt;
+    await rt.join('brawl-q-v2-' + (RQ.ffa ? 'ffa' : size), RQ.me); if (RQ.phase !== 'search') { rt.close(); return; } rt.track({ q: 1, name: BN.name, at: RQ.at, pty: RQ.pty, pn: RQ.pn }); RQ.rt = rt;
   } catch (e) { RQ.msg = 'Could not reach the matchmaking servers.'; RQ.phase = 'error'; }
 }
 const delayOf = id => 10 + (hash5(String(id)).charCodeAt(0) + hash5(String(id)).charCodeAt(1)) % 9;
 async function rqForm(plan) {
   RQ.phase = 'found'; const S = RQ.size, N = S * 2, code = hash5(plan.ids.join(',') + '#' + plan.bots + '#' + S), host = plan.ids[0] === RQ.me;
   { const old = RQ.rt; RQ.rt = null; if (old) setTimeout(() => { try { old.close(); } catch (e) { } }, 9000); }
-  G.ranked = S; BN.forceMe = RQ.me;
-  if (host) { await bnCreate(code, N, 'ranked'); if (BN.role === 'host') { BN.plan = plan; BN.roster[0].team = plan.team[RQ.me]; BN.autoStart = { size: S, t: 0, wait: 0, botT: 1.5, botsIn: 0, humans: plan.ids.length }; G.scene = 'queue'; hits = []; } else { RQ.msg = 'Could not make the match.'; RQ.phase = 'error'; G.ranked = 0; } }
+  G.ranked = S; G.ffa = !!RQ.ffa; BN.forceMe = RQ.me;
+  if (host) { await bnCreate(code, N, 'ranked'); if (BN.role === 'host') { BN.plan = RQ.ffa ? null : plan; BN.roster[0].team = RQ.ffa ? undefined : plan.team[RQ.me]; BN.autoStart = { size: S, t: 0, wait: 0, botT: 1.5, botsIn: 0, humans: plan.ids.length }; G.scene = 'queue'; hits = []; } else { RQ.msg = 'Could not make the match.'; RQ.phase = 'error'; G.ranked = 0; } }
   else { for (let i = 0; i < 12 && !BN.joined; i++) { await new Promise(r => setTimeout(r, 1200)); if (RQ.phase !== 'found') return; BN.forceMe = RQ.me; await bnJoin(code, true); G.scene = BN.joined ? G.scene : 'queue'; if (BN.joined) break; } if (BN.joined) BN.autoStart = BN.autoStart || { size: S, t: 0 }; else { RQ.msg = 'Searching again...'; G.ranked = 0; rqStart(S, { pty: RQ.pty, pn: RQ.pn, at: RQ.at }); } }
   BN.forceMe = '';
 }
@@ -2265,7 +2280,7 @@ function rqTick(dt) {
 // the roster takes on quiet computer players once all the real players are in
 function addBotEntry(A) {
   let slot = 0; while (BN.roster.some(e => e.slot === slot)) slot++; const used = new Set(BN.roster.map(e => e.name)), pool = BOT_NAMES.filter(x => !used.has(x)), peak = Math.min(7, RankState.peak | 0);
-  const ci = ((Math.random() * (peak + 1) | 0) * 16) + (Math.random() * 16 | 0), teamCnt = [0, 0, 0]; for (const e of BN.roster) teamCnt[e.team === 1 ? 1 : 0]++; const t = teamCnt[0] <= teamCnt[1] ? 0 : 1;
+  const ci = ((Math.random() * (peak + 1) | 0) * 16) + (Math.random() * 16 | 0), teamCnt = [0, 0, 0]; for (const e of BN.roster) teamCnt[e.team === 1 ? 1 : 0]++; const t = G.ffa ? undefined : teamCnt[0] <= teamCnt[1] ? 0 : 1;
   BN.roster.push({ id: 'bot' + A.botsIn + '_' + slot, slot, name: pool[Math.random() * pool.length | 0] || 'PLAYER' + slot, chr: ci, main: 'sword', alt: Math.random() < 0.5 ? 'spear' : 'bow', team: t, bot: true });
   A.botsIn++; const id = BN.roster[BN.roster.length - 1].id; setTimeout(() => { if (BN.role === 'host' && BN.roster.some(e => e.id === id) && BN.cands.length) { BN.votes[id] = BN.cands[Math.random() * BN.cands.length | 0]; bnEach('safe', bnRosterMsg()); } }, 1500 + Math.random() * 3500);
   bnEach('safe', bnRosterMsg());
@@ -2277,14 +2292,14 @@ function rankedTick(dt) {
   if (G.scene === 'queue') { G.scene = 'lobby'; hits = []; A.sync = 0; bnEach('safe', bnRosterMsg()); }
   A.t += dt; const allVoted = BN.roster.filter(e => !e.bot).every(e => BN.votes[e.id] !== undefined); if (allVoted && !A.vAt) A.vAt = A.t; const left = allVoted ? Math.max(0, 3.2 - (A.t - A.vAt)) : Math.max(0, 14 - A.t);
   BN.cd = left; A.sync = (A.sync || 0) - dt; if (A.sync <= 0) { A.sync = 1; bnEach('safe', bnRosterMsg()); }
-  if (left <= 0) { const sz = A.size; BN.autoStart = null; G.ranked = sz; G.botMatch = BN.roster.some(e => e.bot); G.mid = BN.code + '-' + Date.now().toString(36); G.hearts = 3; G.zombies = 0; G.teamMode = { fixed: true }; BN.stageSel = bnPickMap(); bnStart(); }
+  if (left <= 0) { const sz = A.size; BN.autoStart = null; G.ranked = sz; G.botMatch = BN.roster.some(e => e.bot); G.mid = BN.code + '-' + Date.now().toString(36); G.hearts = 3; G.zombies = 0; G.teamMode = G.ffa ? null : { fixed: true }; BN.stageSel = bnPickMap(); bnStart(); }
 }
 // ---- parties: up to 3 friends who play on the same team
 function partyQueue(size) { if (BN.role !== 'host' || BN.kind !== 'party') return; if (BN.roster.length > size) return; const at = Date.now(); bnEach('safe', { t: 'pq', size, at }); rqStart(size, { pty: BN.code, pn: BN.roster.length, at }); }
 // ---- the lobby: players on the left, the map vote (or the party's queue buttons) on the right
 function lobbyScreen() {
   const W = innerWidth, H = innerHeight, small = H < 430 || W < 620, mid = W / 2, host = BN.role === 'host', kind = BN.kind || 'room', rk = kind === 'ranked' || !!BN.autoStart, party = kind === 'party'; menuBack();
-  if (rk) { write('RANKED MATCH', mid, small ? 14 : 22, '#c9d0ff', small ? 10 : 13); write((G.ranked || 1) + ' v ' + (G.ranked || 1), mid, small ? 36 : 54, '#ffcf4a', small ? 24 : 36); write('Vote for the map. The match starts when everyone has voted.', mid, small ? 58 : 84, '#ffffff', small ? 10 : 12); }
+  if (rk) { write('RANKED MATCH', mid, small ? 14 : 22, '#c9d0ff', small ? 10 : 13); write(G.ffa ? 'FREE FOR ALL' : (G.ranked || 1) + ' v ' + (G.ranked || 1), mid, small ? 36 : 54, '#ffcf4a', small ? 24 : 36); write('Vote for the map. The match starts when everyone has voted.', mid, small ? 58 : 84, '#ffffff', small ? 10 : 12); }
   else if (party) { write('YOUR PARTY', mid, small ? 14 : 22, '#c9d0ff', small ? 10 : 13); write(BN.code, mid, small ? 36 : 54, '#8fd45a', small ? 24 : 36); write(host ? 'Friends in a party play on the same team. Give them this code.' : 'Waiting for the party leader...', mid, small ? 58 : 84, '#ffffff', small ? 10 : 12); }
   else { write('ROOM CODE', mid, small ? 14 : 22, '#c9d0ff', small ? 10 : 13); write(BN.code, mid, small ? 36 : 54, '#ffe04a', small ? 24 : 36); write(host ? 'Up to 6 players. Turn on TEAMS for 2v2 or 3v3. Press START when ready.' : 'Waiting for the host to start...', mid, small ? 58 : 84, '#ffffff', small ? 10 : 12); }
   const ry = small ? 70 : 100, optRow = host && kind === 'room', bottom = optRow ? (small ? 84 : 100) : (small ? 48 : 60), availH = H - ry - bottom, rows = Math.max(2, BN.cap || (party ? 3 : 6)), leftW = Math.max(250, Math.min(W * 0.5, 430)), rx = Math.max(8, mid - (leftW + 12 + Math.min(420, W - leftW - 28)) / 2), rh = Math.max(20, Math.min(50, Math.floor(availH / rows) - 5));
@@ -2630,6 +2645,7 @@ function hud() {
   if (!touch && me_.item && !G.paused) { const img = ITEMS[me_.item].img; box(12, 56, 190, 30, '#3a2a5a'); sx.drawImage(img, 18, 59, 24, 24); write(ITEMS[me_.item].name, 48, 66, '#ffe04a', 10, 'left'); write('press Q: ' + ITEMS[me_.item].tip, 48, 79, '#ffffff', 8, 'left'); }
   if (!touch && (me_.hammer > 0 || me_.chick > 0) && !G.paused) write((me_.hammer > 0 ? 'HAMMER x' + me_.hammer : 'CHICKEN x' + me_.chick) + '  (hit to swing)', 12, 100, '#ff9ac0', 10, 'left');
   tutorialHud();
+  if (!G.tut && !G.over && fighters.length > 1) { const L = matchLeft(), mm = Math.floor(L / 60), ss = Math.floor(L % 60), txt = mm + ':' + String(ss).padStart(2, '0'), low = L < 30; write(txt, innerWidth / 2, touch ? 14 : 30, low && Math.sin(T * 8) > 0 ? '#ff6a5a' : low ? '#ffe04a' : '#ffffff', low ? 18 : 14); }
   if (replay) { sx.fillStyle = 'rgba(0,0,0,0.5)'; sx.fillRect(0, 0, innerWidth, 40); sx.fillRect(0, innerHeight - 40, innerWidth, 40); write('INSTANT REPLAY', innerWidth / 2, 20, '#ff5a4a', 20); write(touch ? 'tap to skip' : 'press any key to skip', innerWidth / 2, innerHeight - 20, '#ffffff', 12); sx.fillStyle = '#ff2a1a'; sx.beginPath(); sx.arc(innerWidth / 2 - 100, 20, 5 + (Math.sin(T * 8) > 0 ? 1 : 0), 0, TAU); sx.fill(); return; }
   if (G.over && !replay && !(G.hl && G.over.t > 1.6)) { sx.fillStyle = 'rgba(0,0,0,0.35)'; sx.fillRect(0, innerHeight * 0.4, innerWidth, 70); write(G.over.winner === fighters[0] ? 'YOU WIN!' : G.over.winner.name + ' WINS', innerWidth / 2, innerHeight * 0.4 + 35, '#ffe04a', 34); }
   if (G.paused) {
@@ -2703,7 +2719,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.BR = {
-  leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  statsRecord: (w) => statsRecord(w), matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
