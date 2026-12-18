@@ -712,7 +712,7 @@ function drawFighter(f) {
   for (const t of f.trail) { g.globalAlpha = t.t * 1.6; g.save(); g.translate(Math.round(t.x), Math.round(t.y)); const set = setOf(f)[t.dir]; g.drawImage(set.run[2], -18, -31); g.restore(); g.globalAlpha = 1; }
   if (f.inv > 0 && f.inv < 1.9 && Math.floor(T * 14) % 2 === 0 && f.roll <= 0) g.globalAlpha = 0.4;
   const X = Math.round(f.x), Y = Math.round(f.y), dir = dirOf(f), flip = Math.cos(f.aim) < 0, moving = Math.hypot(f.vx, f.vy) > 15, z = f.z || 0;
-  if (!f.fall) blob(g, X, Y, 9 - z * 0.08, 3.4, 'rgba(0,0,0,0.32)');
+  if (!f.fall) softShadow(X + 1, Y, 8 - z * 0.07, 3, 0.14);
   drawRingHalf(f, X, Y, true);
   g.save(); g.translate(X, Y - Math.round(z)); if (f.land > 0) g.scale(1 + f.land * 0.8, 1 - f.land * 0.8); if (f.fall) { g.globalAlpha *= Math.max(0, f.sc); g.scale(f.sc, f.sc); if (f.fall.out === 'sky' || f.fall.out === 'void') g.rotate(f.fall.t * 5); }
   if (f.spin && f.stun > 0 && !f.fall) { g.translate(0, -10); g.rotate(T * 20 * (f.vx < 0 ? -1 : 1)); g.translate(0, 10); }
@@ -745,22 +745,22 @@ function drawFighter(f) {
 function drawProp(p) {
   const X = Math.round(p.x), Y = Math.round(p.y), sq = p.squash > 0 ? 1 + p.squash * 1.5 : 1;
   switch (p.type) {
-    case 'tree': case 'pine': { const tt = p.type === 'pine' ? PINE : p.n % 2 ? OAK2 : OAK; blob(g, X + 4, Y - 1, 20, 6, 'rgba(0,0,0,0.28)'); g.drawImage(tt.trunk, X - 20, Y - 32); const gust = Math.sin(stage.t * 1.3 + p.ph); for (let s = 0; s < 4; s++) g.drawImage(tt.top, 0, s * 21, 80, 21, X - 40 + Math.round(gust * (3 - s) * 0.6), Y - 96 + s * 21 + 4, 80, 21); break; }
-    case 'dead': blob(g, X + 3, Y, 14, 4, 'rgba(0,0,0,0.28)'); g.drawImage(DEAD, X - 24, Y - 54); break;
-    case 'rock': blob(g, X + 2, Y, 13, 4.5, 'rgba(0,0,0,0.3)'); g.drawImage(ROCK, X - 15, Y - 18); break;
-    case 'bush': blob(g, X + 2, Y, 13, 4.5, 'rgba(0,0,0,0.25)'); g.drawImage(BUSH, X - 16, Y - 22); break;
+    case 'tree': case 'pine': { const tt = p.type === 'pine' ? PINE : p.n % 2 ? OAK2 : OAK; softShadow(X + 8, Y, 26, 8, 0.1); softShadow(X + 3, Y - 1, 14, 4.5); g.drawImage(tt.trunk, X - 20, Y - 32); const gust = Math.sin(stage.t * 1.3 + p.ph); for (let s = 0; s < 4; s++) g.drawImage(tt.top, 0, s * 21, 80, 21, X - 40 + Math.round(gust * (3 - s) * 0.6), Y - 96 + s * 21 + 4, 80, 21); break; }
+    case 'dead': softShadow(X + 3, Y, 14, 4); g.drawImage(DEAD, X - 24, Y - 54); break;
+    case 'rock': softShadow(X + 2, Y, 13, 4.5); g.drawImage(ROCK, X - 15, Y - 18); break;
+    case 'bush': softShadow(X + 2, Y, 13, 4.5); { const gu = Math.sin(stage.t * 1.7 + p.ph) + Math.sin(stage.t * 0.6 + X * 0.03) * 0.5, bh = BUSH.height, sl = Math.max(1, bh / 3 | 0); for (let s = 0; s < 3; s++) g.drawImage(BUSH, 0, s * sl, BUSH.width, s === 2 ? bh - 2 * sl : sl, X - 16 + Math.round(gu * (2 - s) * 0.7), Y - 22 + s * sl, BUSH.width, s === 2 ? bh - 2 * sl : sl); } break;
     case 'shroom': g.drawImage(SHROOM, X - 9, Y - 15); break;
-    case 'post': { blob(g, X + 2, Y, 9, 3.5, 'rgba(0,0,0,0.3)'); g.drawImage(POST, X - 11, Y - 37); const by = Math.round(Math.sin(T * 4 + p.ph) * 2); px(g, X - 2, Y - 46 + by, 5, 1, OUT); px(g, X - 1, Y - 45 + by, 3, 2, '#8ffff0'); px(g, X, Y - 43 + by, 1, 1, '#8ffff0'); break; }
-    case 'stone': blob(g, X + 4, Y, 12, 4, 'rgba(0,0,0,0.3)'); g.drawImage(STONE, X - 11, Y - 42); break;
-    case 'log': blob(g, X, Y, 22, 5, 'rgba(0,0,0,0.28)'); g.drawImage(LOG, X - 24, Y - 15); break;
+    case 'post': { softShadow(X + 2, Y, 9, 3.5); g.drawImage(POST, X - 11, Y - 37); const by = Math.round(Math.sin(T * 4 + p.ph) * 2); px(g, X - 2, Y - 46 + by, 5, 1, OUT); px(g, X - 1, Y - 45 + by, 3, 2, '#8ffff0'); px(g, X, Y - 43 + by, 1, 1, '#8ffff0'); break; }
+    case 'stone': softShadow(X + 4, Y, 12, 4); g.drawImage(STONE, X - 11, Y - 42); break;
+    case 'log': softShadow(X, Y, 22, 5); g.drawImage(LOG, X - 24, Y - 15); break;
     case 'fire': { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; px(g, X + Math.round(Math.cos(a) * 11) - 2, Y + Math.round(Math.sin(a) * 6) - 2, 5, 4, '#2b343a'); px(g, X + Math.round(Math.cos(a) * 11) - 1, Y + Math.round(Math.sin(a) * 6) - 2, 3, 2, '#8c989e'); } px(g, X - 9, Y - 3, 18, 3, '#4c2e1a'); for (let i = -2; i <= 2; i++) { const hh = Math.round(15 - Math.abs(i) * 4 + Math.sin(T * 13 + i * 2.1) * 3); px(g, X + i * 3 - 2, Y - 3 - hh, 4, hh, '#ff6a2a'); px(g, X + i * 3 - 1, Y - 3 - (hh * 0.65 | 0), 3, hh * 0.65 | 0, '#ffc02a'); } break; }
-    case 'bump': blob(g, X + 2, Y, 14, 5, 'rgba(0,0,0,0.3)'); g.save(); g.translate(X, Y); g.scale(sq, 2 - sq); g.drawImage(BUMP, -17, -26); g.restore(); break;
-    case 'mushb': blob(g, X + 2, Y, 17, 5, 'rgba(0,0,0,0.3)'); g.save(); g.translate(X, Y); g.scale(sq, 2 - sq); g.drawImage(MUSHB, -22, -36); g.restore(); break;
-    case 'crystal': blob(g, X + 2, Y, 11, 4, 'rgba(0,0,0,0.3)'); g.drawImage(CRYS, X - 15, Y - 34); if (Math.sin(T * 3 + p.ph) > 0.85) px(g, X + 3, Y - 24, 2, 2, '#ffffff'); break;
-    case 'pillar': blob(g, X + 3, Y, 14, 5, 'rgba(0,0,0,0.3)'); g.drawImage(PILL, X - 13, Y - 46); break;
-    case 'tomb': blob(g, X + 2, Y, 9, 3, 'rgba(0,0,0,0.3)'); g.drawImage(TOMB, X - 10, Y - 25); break;
-    case 'cactus': blob(g, X + 2, Y, 10, 3.5, 'rgba(0,0,0,0.28)'); g.drawImage(CACT, X - 14, Y - 37); break;
-    case 'barrel': blob(g, X + 2, Y, 10, 3.5, 'rgba(0,0,0,0.3)'); g.drawImage(BARREL, X - 11, Y - 25); break;
+    case 'bump': softShadow(X + 2, Y, 14, 5); g.save(); g.translate(X, Y); g.scale(sq, 2 - sq); g.drawImage(BUMP, -17, -26); g.restore(); break;
+    case 'mushb': softShadow(X + 2, Y, 17, 5); g.save(); g.translate(X, Y); g.scale(sq, 2 - sq); g.drawImage(MUSHB, -22, -36); g.restore(); break;
+    case 'crystal': softShadow(X + 2, Y, 11, 4); g.drawImage(CRYS, X - 15, Y - 34); if (Math.sin(T * 3 + p.ph) > 0.85) px(g, X + 3, Y - 24, 2, 2, '#ffffff'); break;
+    case 'pillar': softShadow(X + 3, Y, 14, 5); g.drawImage(PILL, X - 13, Y - 46); break;
+    case 'tomb': softShadow(X + 2, Y, 9, 3); g.drawImage(TOMB, X - 10, Y - 25); break;
+    case 'cactus': softShadow(X + 2, Y, 10, 3.5); g.drawImage(CACT, X - 14, Y - 37); break;
+    case 'barrel': softShadow(X + 2, Y, 10, 3.5); g.drawImage(BARREL, X - 11, Y - 25); break;
     case 'bones': g.drawImage(BONES, X - 17, Y - 10); break;
   }
 }
@@ -768,10 +768,10 @@ function drawGame() {
   labels.length = 0;
   const sh = shake > 0 && G.shakeOK > 0 ? Math.round(Math.sin(T * 90) * Math.min(shake, 0.25) * 6) : 0;
   g.save(); g.translate(sh + PAD, Math.round(sh * 0.5) + PAD); g.imageSmoothingEnabled = false;
-  drawOutside(); g.drawImage(stage.groundCv, 0, 0);
+  drawOutside(); drawWaves(); g.drawImage(stage.groundCv, 0, 0); drawCoast();
   // things that fall in leave rings
   if (stage.def.fog) { g.globalAlpha = 0.1 + 0.04 * Math.sin(T); g.fillStyle = stage.def.fog; for (let i = 0; i < 6; i++) g.fillRect(-PAD, 20 + i * 55 + Math.sin(T * 0.6 + i) * 8, BW, 22); g.globalAlpha = 1; }
-  drawFun(); drawFx(true);
+  drawGrass(); drawFun(); drawFx(true);
   if (stage.slip && !stage.slipBase) { g.fillStyle = 'rgba(120,200,255,0.14)'; g.fillRect(-PAD, -PAD, BW, BH); for (let k = 0; k < 14; k++) { const sx_ = (hash(k, 1) * SW + T * 20) % SW, sy_ = hash(k, 2) * SH; px(g, Math.round(sx_), Math.round(sy_), 2, 2, '#ffffff'); } }
   if (G.ev && G.ev.e.id === 'shrink' && !G.ev.did) { g.globalAlpha = 0.25 + 0.2 * Math.sin(T * 14); g.fillStyle = '#ff2a1a'; for (let y = 0; y < SH; y += 3) for (let x = 0; x < SW; x += 3) if (stage.edge[y * SW + x] > 0 && stage.edge[y * SW + x] <= 6) g.fillRect(x, y, 3, 3); g.globalAlpha = 1; }
   const list = []; for (const p of stage.props) if (p.type !== 'logpart' && !p.dead) list.push([p.y, 0, p]); const FL = replay ? replay.frames[replay.i].f : fighters; for (const f of FL) if (f.ko <= 0 && !f.fall) list.push([f.y, 1, f]);
@@ -779,6 +779,7 @@ function drawGame() {
   for (const [, k, o] of list) k ? drawFighter(o) : drawProp(o);
   for (const f of FL) if (f.fall) drawFighter(f); drawArrows(replay ? replay.frames[replay.i].a : arrows); drawFx(false);
   for (const p of (replay ? replay.frames[replay.i].p : parts)) { g.globalAlpha = Math.min(1, p.life / p.max * 2); px(g, Math.round(p.x), Math.round(p.y - p.z), p.size, p.size, p.col); } g.globalAlpha = 1;
+  drawAmbient(); drawLight();
   g.restore();
 }
 
@@ -2365,7 +2366,7 @@ function demoCam() {
   if (live.length >= 2) { let best = null, bd = 1e9; for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) { if (live[i].team === live[j].team) continue; const d = Math.hypot(live[i].x - live[j].x, live[i].y - live[j].y); if (d < bd) { bd = d; best = [live[i], live[j]]; } } if (best) { tx = (best[0].x + best[1].x) / 2; ty = (best[0].y + best[1].y) / 2 - 8; tz = clamp(300 / (bd + 140), 0.85, 1.25); } }
   const sway = Math.sin(T * 0.35) * 24; DEMO.camx = lerp(DEMO.camx, tx + sway, 0.04); DEMO.camy = lerp(DEMO.camy, ty, 0.04); DEMO.camz = lerp(DEMO.camz, tz, 0.03);
   const vw = bw / DEMO.camz, vh = bh / DEMO.camz, cx = clamp(DEMO.camx, -PAD + vw / 2, SW + PAD - vw / 2), cy = clamp(DEMO.camy, -PAD + vh / 2, SH + PAD - vh / 2);
-  return [Math.round(cx - vw / 2 + PAD), Math.round(cy - vh / 2 + PAD), vw, vh];
+  setVis(Math.round(cx - vw / 2 + PAD), Math.round(cy - vh / 2 + PAD), vw, vh); return [Math.round(cx - vw / 2 + PAD), Math.round(cy - vh / 2 + PAD), vw, vh];
 }
 function drawDemoBackdrop() {
   const W = innerWidth, H = innerHeight; if (!G.demo || !fighters.length) { menuBack(); return; }
@@ -2507,6 +2508,96 @@ function controlsDraw() {
   col('KEYBOARD + MOUSE', keys, two ? W / 2 - cw - 8 : 10); if (two) col('PHONE / TOUCH', touchL, W / 2 + 8);
   write('Tip: your fighter has its own weapon and special. Pick it on the fighter screen.', W / 2, H - (small ? 56 : 74), '#9aa4d8', small ? 10 : 12);
   button(W / 2 - 110, H - (small ? 44 : 56), 220, small ? 32 : 40, 'DONE', '#2c9a50', () => { CTL.open = false; hits = []; }, 14);
+}
+
+// ---------------------------------------------------------------- aesthetics: soft shadows, wind, waves, light
+let VIS = { x0: -PAD, y0: -PAD, x1: SW + PAD, y1: SH + PAD };
+function setVis(sxw, syw, vw, vh) { VIS = { x0: sxw - PAD - 8, y0: syw - PAD - 8, x1: sxw - PAD + vw + 8, y1: syw - PAD + vh + 8 }; }
+// light comes from the top left: the shadow is a little to the right and below, soft in three layers
+function softShadow(x, y, rx, ry, a) {
+  a = a || 0.12; const col = 'rgba(0,0,0,' + a + ')';
+  blob(g, x + rx * 0.12, y, rx * 1.28, ry * 1.3, col); blob(g, x, y, rx, ry, col); blob(g, x - rx * 0.06, y, rx * 0.66, ry * 0.7, col);
+}
+let AES = null;
+const SWAYS = { grass: 1, mush: 1, purple: 1, jungle: 1 };
+function buildAes() {
+  const d = stage.def, S_ = SURF[d.surf] || SURF.grass, m = stage.mask, e = stage.edge, A = { key: stage.groundCv, coast: [], blades: [] };
+  A.C = S_.slice(0, 4);
+  // the shoreline: border pixels with the direction pointing out to the water
+  for (let y = 3; y < SH - 3; y += 3) for (let x = 3; x < SW - 3; x += 3) {
+    const i = y * SW + x; if (!m[i] || e[i] > 3) continue;
+    let nx = 0, ny = 0; for (let dy = -3; dy <= 3; dy += 3) for (let dx = -3; dx <= 3; dx += 3) if (!m[(y + dy) * SW + x + dx]) { nx += dx; ny += dy; }
+    const L = Math.hypot(nx, ny); if (L < 1) continue; A.coast.push([x, y, nx / L, ny / L, ((x * 0.021 + y * 0.034) % TAU)]);
+  }
+  if (SWAYS[d.surf]) {
+    for (let y = 6; y < SH - 6; y += 7) for (let x = 6; x < SW - 6; x += 7) {
+      const ox = x + Math.round(hash(x, y) * 6 - 3), oy = y + Math.round(hash(y, x + 9) * 6 - 3); if (hash(x * 5, y * 3) > 0.55) continue;
+      const i = oy * SW + ox; if (ox < 1 || oy < 1 || ox >= SW - 1 || oy >= SH - 1 || !m[i] || e[i] < 4) continue;
+      A.blades.push([ox, oy, hash(ox, oy) * TAU, hash(oy, ox) > 0.5 ? 1 : 0]);
+    }
+  }
+  A.cols = A.C.map(c => c); return A;
+}
+function aesOk() { try { if (!AES || AES.key !== stage.groundCv) AES = buildAes(); return true; } catch (e) { AES = { key: stage.groundCv, coast: [], blades: [], C: ['#fff', '#fff', '#fff', '#fff'] }; return false; } }
+// ocean / mud ripples drifting over the water
+function drawWaves() {
+  const d = stage.def, t = stage.t; if (d.out !== 'water' && d.out !== 'mud' && d.out !== 'lava') return;
+  const lava = d.out === 'lava', col = lava ? '#ffb02a' : d.out === 'mud' ? '#b8d080' : '#d8ffff', cw = 46, ch = 22;
+  const x0 = Math.floor(VIS.x0 / cw), x1 = Math.ceil(VIS.x1 / cw), y0 = Math.floor(VIS.y0 / ch), y1 = Math.ceil(VIS.y1 / ch);
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    const h1 = hash(cx, cy), h2 = hash(cy + 7, cx - 3); if (h1 > 0.62) continue;
+    const u = (t * (0.07 + h2 * 0.05) + h1 * 3) % 1, x = Math.round(cx * cw + (h2 * cw) + Math.sin(t * 0.6 + h1 * 9) * 5 + u * 14 - 7), y = Math.round(cy * ch + h1 * ch * 1.5), a = Math.sin(u * Math.PI);
+    if (a < 0.15) continue; g.globalAlpha = a * (lava ? 0.5 : 0.42); const w = 7 + (h2 * 8 | 0);
+    px(g, x, y, w, 1, col); px(g, x + 2, y + 1, w - 5, 1, col); g.globalAlpha = 1;
+  }
+}
+// foam that rolls in and crashes on the shore
+function drawCoast() {
+  const d = stage.def, t = stage.t; if (!aesOk()) return;
+  const lava = d.out === 'lava', water = d.out === 'water' || d.out === 'mud'; if (!lava && !water) return;
+  const foam = lava ? '#ffd23a' : d.out === 'mud' ? '#c8d890' : '#ffffff', mid = lava ? '#ff7a2a' : d.out === 'mud' ? '#9cb060' : '#bfeaf0';
+  for (const [x, y, nx, ny, ph] of AES.coast) {
+    if (x < VIS.x0 - 12 || x > VIS.x1 + 12 || y < VIS.y0 - 12 || y > VIS.y1 + 12) continue;
+    const u = (t * (lava ? 0.35 : 0.55) + ph * 0.8) % 1, s = u < 0.8 ? u / 0.8 : 1, r = 3 + s * (lava ? 5 : 11), a = u < 0.8 ? Math.min(1, (1 - s) * 1.3) : 0;
+    // the wave itself, sliding in
+    if (a > 0.05) { g.globalAlpha = a; px(g, Math.round(x + nx * r) - 2, Math.round(y + ny * r), 6, 2, foam); if (!lava) { g.globalAlpha = a * 0.6; px(g, Math.round(x + nx * (r + 3)) - 1, Math.round(y + ny * (r + 3)), 4, 1, mid); } }
+    // the splash when it hits
+    if (u > 0.78 && u < 0.92) { const k = (u - 0.78) / 0.14; g.globalAlpha = 0.9 * (1 - k); px(g, Math.round(x + nx * 2 - ny * 2), Math.round(y + ny * 2 + nx * 2 - k * 4), 1, 1, foam); px(g, Math.round(x + nx * 2 + ny * 2), Math.round(y + ny * 2 - nx * 2 - k * 5), 1, 1, foam); }
+    // wet rim that stays
+    g.globalAlpha = lava ? 0.6 : 0.65; px(g, Math.round(x + nx * 2) - 1, Math.round(y + ny * 2), 5, 2, lava ? '#ff5a1a' : foam);
+  }
+  g.globalAlpha = 1;
+}
+// grass blades that lean in the wind
+function drawGrass() {
+  const d = stage.def; if (!SWAYS[d.surf] || !aesOk()) return; const t = stage.t, C = AES.C;
+  const dk = C[2], lt = C[3], md = C[1];
+  for (const b of AES.blades) {
+    const x = b[0], y = b[1]; if (x < VIS.x0 || x > VIS.x1 || y < VIS.y0 || y > VIS.y1 + 6) continue;
+    const gust = Math.sin(t * 1.9 + x * 0.045 + y * 0.02) + Math.sin(t * 0.7 + x * 0.013) * 0.6, lean = Math.round(gust * 1.4);
+    px(g, x, y - 1, 1, 2, dk); px(g, x + (lean >> 1), y - 3, 1, 2, b[3] ? lt : md); px(g, x + lean, y - 4, 1, 1, lt);
+  }
+}
+const FLOATY = { snow: 'snow', ice: 'snow', sand: 'dust', lava: 'ember', grass: 'pollen', mush: 'spore', purple: 'spore', grave: 'dust', rock: 'dust', moon: 'dust' };
+// a few specks drifting through the air
+function drawAmbient() {
+  const d = stage.def, kind = d.out === 'lava' ? 'ember' : FLOATY[d.surf]; if (!kind) return; const t = stage.t, W = VIS.x1 - VIS.x0, H = VIS.y1 - VIS.y0;
+  const n = kind === 'snow' ? 34 : 22;
+  for (let i = 0; i < n; i++) {
+    const h1 = hash(i, 5), h2 = hash(i + 40, 9), h3 = hash(i + 80, 2); let x, y, col, a = 0.55, w = 1;
+    if (kind === 'snow') { y = (VIS.y0 + ((h2 * H + t * (14 + h3 * 14)) % H)); x = VIS.x0 + ((h1 * W + Math.sin(t * 0.8 + i) * 10 + t * 5) % W); col = '#ffffff'; w = h3 > 0.7 ? 2 : 1; }
+    else if (kind === 'ember') { y = VIS.y1 - ((h2 * H + t * (12 + h3 * 16)) % H); x = VIS.x0 + ((h1 * W + Math.sin(t * 1.3 + i) * 8) % W); col = h3 > 0.5 ? '#ffb02a' : '#ff6a2a'; a = 0.4 + 0.5 * Math.abs(Math.sin(t * 3 + i)); }
+    else if (kind === 'dust') { x = VIS.x0 + ((h1 * W + t * (18 + h3 * 14)) % W); y = VIS.y0 + ((h2 * H + Math.sin(t * 0.9 + i) * 6 + H) % H); col = '#e8dcc0'; a = 0.3; }
+    else { x = VIS.x0 + ((h1 * W + Math.sin(t * 0.5 + i) * 14 + t * 4) % W); y = VIS.y0 + ((h2 * H - t * (3 + h3 * 4) + H * 4) % H); col = kind === 'pollen' ? '#fff0a0' : '#b8ffd0'; a = 0.25 + 0.4 * Math.abs(Math.sin(t * 1.4 + i * 2)); }
+    g.globalAlpha = a; px(g, Math.round(x), Math.round(y), w, w, col);
+  }
+  g.globalAlpha = 1;
+}
+// sunlight from the top left, a little shade bottom right
+function drawLight() {
+  const x0 = -PAD, y0 = -PAD, grd = g.createLinearGradient(x0, y0, x0 + BW, y0 + BH);
+  grd.addColorStop(0, 'rgba(255,240,200,0.10)'); grd.addColorStop(0.5, 'rgba(255,240,200,0)'); grd.addColorStop(1, 'rgba(10,20,50,0.14)');
+  g.fillStyle = grd; g.fillRect(VIS.x0, VIS.y0, VIS.x1 - VIS.x0, VIS.y1 - VIS.y0);
 }
 
 // ---------------------------------------------------------------- input
@@ -2705,7 +2796,7 @@ function camStep(snapNow) {
   const cx = clamp(cam.x, -PAD + vw / 2, SW + PAD - vw / 2), cy = clamp(cam.y, -PAD + vh / 2, SH + PAD - vh / 2);
   const sxw = Math.round(cx - vw / 2 + PAD), syw = Math.round(cy - vh / 2 + PAD);
   view.s = dw / vw; view.ox = -(sxw - PAD) * view.s; view.oy = -(syw - PAD) * view.s;
-  return [sxw, syw, vw, vh];
+  setVis(sxw, syw, vw, vh); return [sxw, syw, vw, vh];
 }
 let camFresh = true;
 const isCoarse = () => { try { return touch || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches); } catch (e) { return false; } };
