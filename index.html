@@ -473,9 +473,9 @@ function drawOutside() {
 
 // ---------------------------------------------------------------- effects
 const parts = [], pops = [], labels = [];
-function part(x, y, vx, vy, life, col, size, grav, z) { if (parts.length < 500) parts.push({ x, y, vx, vy, life, max: life, col, size: size || 1, g: grav || 0, z: z || 0, vz: 0 }); }
-function burst(x, y, col, n, speed, z) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(0.3, 1) * (speed || 90); const p = { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, life: rand(0.25, 0.65), col, size: 2, g: 0, z: z || 6, vz: rand(20, 90) }; p.max = p.life; if (parts.length < 500) parts.push(p); } }
-function popText(x, y, text, col, big) { pops.push({ x, y, text, col, big: !!big, t: 0 }); if (pops.length > 20) pops.shift(); }
+function part(x, y, vx, vy, life, col, size, grav, z) { if (parts.length < 320) parts.push({ x, y, vx, vy, life, max: life, col, size: size || 1, g: grav || 0, z: z || 0, vz: 0 }); }
+function burst(x, y, col, n, speed, z) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(0.3, 1) * (speed || 90); const p = { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, life: rand(0.25, 0.65), col, size: 2, g: 0, z: z || 6, vz: rand(20, 90) }; p.max = p.life; if (parts.length < 320) parts.push(p); } }
+function popText(x, y, text, col, big) { pops.push({ x, y, text, col, big: !!big, t: 0 }); if (pops.length > 9) pops.shift(); }
 let shake = 0, hitStop = 0;
 const dust = (f, col) => { for (let i = 0; i < 5; i++) part(f.x + rand(-5, 5), f.y, rand(-20, 20), rand(-12, 2), 0.4, col || '#e4d8b0', 2, 0, 1); };
 
@@ -533,14 +533,14 @@ function hitCheck(f) {
 }
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function hurt(o, from, dmg, kbMul, ang, strong, fx) {
-  impactSound(fx); o.pct += dmg; const kb = (142 + o.pct * 4.1) * kbMul / (o.wt || 1); hitBurst(o, ang, strong);
+  const mine0 = o === fighters[0] || from === fighters[0]; impactSound(fx); o.pct += dmg; const kb = (142 + o.pct * 4.1) * kbMul / (o.wt || 1); hitBurst(o, ang, strong, mine0);
   o.vx = Math.cos(ang) * kb; o.vy = Math.sin(ang) * kb; o.stun = Math.min(fx === 'chicken' ? 1.1 : 0.9, (fx === 'chicken' ? 0.9 : 0.22) + o.pct * 0.0035); o.flash = 0.12; o.atk = null; o.roll = 0; o.hook = null; o.last = from; o.lastT = 4; o.hitFx = 0.18; o.spin = Math.hypot(o.vx, o.vy) > 170 || fx === 'chicken' ? 1 : 0; o.taunt = 0;
   const mine_ = o === fighters[0] || from === fighters[0]; if (mine_) hitStop = Math.max(hitStop, strong ? 0.06 : 0.035); shake = Math.max(shake, strong ? 0.2 : 0.1);
   for (let i = 0; i < 4; i++) { const a = rand(-0.7, 0.7) + ang; const p = { x: o.x, y: o.y, vx: Math.cos(a) * rand(80, 170), vy: Math.sin(a) * rand(50, 110), life: 0.18, max: 0.18, col: strong ? '#ffe04a' : '#ffffff', size: 2, g: 0, z: 10, vz: 0 }; parts.push(p); }
   burst(o.x, o.y, '#ffffff', 6, 100, 10);
   if (fx === 'chicken') { popText(o.x, o.y - 32, 'BAWK!', '#ffe04a', true); tone(900, 300, 0.25, 0.22, 'sawtooth'); tone(300, 900, 0.2, 0.2, 'square', 0.12); say(o, 'REALLY?!', 1.2); }
   else if (fx === 'hammer') { popText(o.x, o.y - 32, 'SQUEAK!', '#ff7ab0', true); tone(1500, 600, 0.3, 0.25, 'sine'); tone(200, 60, 0.2, 0.3, 'square'); shake = 0.35; if (mine_) hitStop = 0.08; burst(o.x, o.y, '#ff7ab0', 10, 140, 10); }
-  else { popText(o.x, o.y - 30, strong && Math.random() < 0.7 ? HIT_WORDS[Math.random() * HIT_WORDS.length | 0] : Math.round(o.pct) + '%', o.pct > 100 ? '#ff6a5a' : '#ffffff', strong); tone(strong ? 120 : 170, 60, 0.12, 0.28, 'square'); hiss(1400, 1, 0.2, 0.08); }
+  else { if (mine_ || o.pct > 110) popText(o.x, o.y - 30, strong && Math.random() < 0.7 ? HIT_WORDS[Math.random() * HIT_WORDS.length | 0] : Math.round(o.pct) + '%', o.pct > 100 ? '#ff6a5a' : '#ffffff', strong); tone(strong ? 120 : 170, 60, 0.12, 0.28, 'square'); hiss(1400, 1, 0.2, 0.08); }
   if (o.kind !== 'player' && Math.random() < 0.3) say(o, ['OW!', 'HEY!', 'OOF', 'RUDE!'][Math.random() * 4 | 0], 0.9);
   if (o.pct > 130 && strong && mine_) { G.slow = Math.max(G.slow, 0.3); }
 }
@@ -612,15 +612,18 @@ function stepFighter(f, dt) {
   const in_ = f.in, ctrl = f.stun <= 0 && !f.hook && f.taunt <= 0;
   if (in_.aim !== null && in_.aim !== undefined) f.aim = in_.aim; else if ((in_.x || in_.y) && ctrl && !f.atk) f.aim = Math.atan2(in_.y, in_.x);
   // roll: dodge, and the way back to the island
-  if (in_.roll && f.rollCd <= 0 && !f.hook) { const l = Math.hypot(in_.x, in_.y); f.rdx = l > 0.1 ? in_.x / l : Math.cos(f.aim); f.rdy = l > 0.1 ? in_.y / l : Math.sin(f.aim); f.roll = 0.3; f.rollCd = (f.stun > 0 ? 1.1 : 0.75) * (f.rlcd || 1); f.inv = Math.max(f.inv, 0.32); f.stun = 0; f.atk = null; f.vx = f.rdx * ROLLV * (f.rl || 1); f.vy = f.rdy * ROLLV * (f.rl || 1); hiss(700, 0.6, 0.22, 0.25); dust(f, f.groundT > 0 ? '#e8d0a0' : '#ffffff'); ring(f.x, f.y, '#ffffff', 22, 0.25); dustPuffs(f, 6, '#e4d8b0', 50); }
-  if (in_.atk) startAtk(f, 'sword'); if (in_.spear) startAtk(f, 'spear'); if (in_.item) useItem(f); if (in_.taunt) startTaunt(f); if (in_.special) { in_.special = false; useSpecial(f); }
+  if (in_.roll) f.bufR = 0.22; if (f.bufR > 0) f.bufR -= dt;
+  if ((in_.roll || f.bufR > 0) && f.rollCd <= 0 && !f.hook) { f.bufR = 0; const l = Math.hypot(in_.x, in_.y); f.rdx = l > 0.1 ? in_.x / l : Math.cos(f.aim); f.rdy = l > 0.1 ? in_.y / l : Math.sin(f.aim); f.roll = 0.3; f.rollCd = (f.stun > 0 ? 1.0 : 0.6) * (f.rlcd || 1); f.inv = Math.max(f.inv, 0.32); f.stun = 0; f.atk = null; f.vx = f.rdx * ROLLV * (f.rl || 1); f.vy = f.rdy * ROLLV * (f.rl || 1); hiss(700, 0.6, 0.22, 0.25); dust(f, f.groundT > 0 ? '#e8d0a0' : '#ffffff'); ring(f.x, f.y, '#ffffff', 22, 0.25); dustPuffs(f, 6, '#e4d8b0', 50); }
+  if (in_.atk) f.bufA = 0.24; if (in_.spear) f.bufS = 0.24;
+  if (f.bufA > 0) { f.bufA -= dt; const had = f.atk; startAtk(f, 'sword'); if (f.atk && f.atk !== had) f.bufA = 0; }
+  if (f.bufS > 0) { f.bufS -= dt; const had = f.atk; startAtk(f, 'spear'); if (f.atk && f.atk !== had) f.bufS = 0; } if (in_.item) useItem(f); if (in_.taunt) startTaunt(f); if (in_.special) { in_.special = false; useSpecial(f); }
   if (in_.hook) fireHook(f, in_.aim !== null && in_.aim !== undefined ? in_.aim : f.aim);
   if (f.hook) stepHook(f, dt);
   else if (f.roll > 0) { f.roll -= dt; f.vx = f.rdx * ROLLV * (f.rl || 1); f.vy = f.rdy * ROLLV * (f.rl || 1); if (Math.random() < 0.6) f.trail.push({ x: f.x, y: f.y, t: 0.2, dir: dirOf(f) }); }
   else if (f.stun > 0) { const k = Math.exp(-dt * (f.spin && stage.slip ? 1.5 : 3.0)); f.vx *= k; f.vy *= k; }
   else if (f.taunt > 0) { const k = Math.exp(-dt * 8); f.vx *= k; f.vy *= k; }
   else {
-    const MV = moveParams(f, in_, dt), run = (in_.run ? RUNMAX : SPEED) * (f.spd || 1) * MV.mul * (f.slowT > 0 ? 0.55 : 1), atkSlow = f.atk ? 0.3 : 1, sgn = MV.inv ? -1 : 1, tx = in_.x * run * atkSlow * sgn, ty = in_.y * run * atkSlow * sgn, l = Math.hypot(in_.x, in_.y), k = 1 - Math.exp(-dt * (stage.slip && inside(f.x, f.y) ? 4.8 : 13 * MV.kk));
+    const MV = moveParams(f, in_, dt), run = (in_.run ? RUNMAX : SPEED) * (f.spd || 1) * MV.mul * (f.slowT > 0 ? 0.55 : 1), atkSlow = f.atk ? 0.5 : 1, sgn = MV.inv ? -1 : 1, tx = in_.x * run * atkSlow * sgn, ty = in_.y * run * atkSlow * sgn, l = Math.hypot(in_.x, in_.y), k = 1 - Math.exp(-dt * (stage.slip && inside(f.x, f.y) ? 4.8 : 13 * MV.kk));
     const mx = l > 1 ? tx / l : tx, my = l > 1 ? ty / l : ty; f.vx += (mx - f.vx) * k + MV.ax; f.vy += (my - f.vy) * k + MV.ay;
   }
   if (!f.hook) { f.x += f.vx * dt; f.y += f.vy * dt; }
@@ -628,7 +631,7 @@ function stepFighter(f, dt) {
   // fighters push each other a little
   for (const o of fighters) if (o !== f && alive(o)) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d > 0.01 && d < 11) { f.x += dx / d * (11 - d) * 0.4; f.y += dy / d * (11 - d) * 0.4; } }
   // swinging
-  if (f.atk) { const a = f.atk; a.t += dt; if (a.t < a.warn + a.hit.time * 0.3 && a.t >= a.warn) { f.x += Math.cos(f.aim) * 50 * dt; f.y += Math.sin(f.aim) * 50 * dt; } if (!a.hitDone && a.t >= a.warn + a.hit.wind + 0.05) { a.hitDone = true; hitCheck(f); } if (a.t >= a.warn + a.hit.time) f.atk = null; }
+  if (f.atk) { const a = f.atk; a.t += dt; if (a.t < a.warn + a.hit.time * 0.3 && a.t >= a.warn) { f.x += Math.cos(f.aim) * 50 * dt; f.y += Math.sin(f.aim) * 50 * dt; } { const t0 = a.warn + a.hit.wind + 0.05, t1 = t0 + Math.max(0.07, 0.65 * (a.hit.time - a.hit.wind - 0.05)); if (a.t >= t0 && a.t < t1) { if (a.kind === 'bow' || (a.kind === 'w' && WDEFS[a.w] && WDEFS[a.w].ranged)) { if (!a.hitDone) { a.hitDone = true; hitCheck(f); } } else { a.hitDone = true; hitCheck(f); } } } if (a.t >= a.warn + a.hit.time) f.atk = null; }
   // anim, ground, falling
   const sp = Math.hypot(f.vx, f.vy); f.anim = (f.anim + dt * (sp > 90 ? 17 : sp > 15 ? 11 : 0)) % 8;
   const on = inside(f.x, f.y); if (on) { f.groundT += dt; f.offT = 0; if (f.groundT > 0.3) f.hookReady = true; } else { f.groundT = 0; if (!f.hook && f.roll <= 0) { f.offT += dt; if (f.offT > 0.09) startFall(f); } }
@@ -1050,10 +1053,10 @@ function drawArrows(list) { for (const r of list) { const c = Math.cos(r.a), s =
 
 // ---------------------------------------------------------------- juicy particles: puffs, sparks, stars, rings
 const fx = [];
-function puff(x, y, vx, vy, life, col, r0, grow, z) { if (fx.length < 700) fx.push({ k: 'puff', x, y, vx, vy, life, max: life, col, r0, grow, z: z || 0 }); }
-function spark(x, y, vx, vy, life, col) { if (fx.length < 700) fx.push({ k: 'spark', x, y, vx, vy, life, max: life, col }); }
-function star(x, y, vx, vy, life, col, r) { if (fx.length < 700) fx.push({ k: 'star', x, y, vx, vy, life, max: life, col, r0: r || 3 }); }
-function ring(x, y, col, r1, life, flat) { if (fx.length < 700) fx.push({ k: 'ring', x, y, life, max: life, col, r1, flat: flat === undefined ? 0.55 : flat }); }
+function puff(x, y, vx, vy, life, col, r0, grow, z) { if (fx.length < 380) fx.push({ k: 'puff', x, y, vx, vy, life, max: life, col, r0, grow, z: z || 0 }); }
+function spark(x, y, vx, vy, life, col) { if (fx.length < 380) fx.push({ k: 'spark', x, y, vx, vy, life, max: life, col }); }
+function star(x, y, vx, vy, life, col, r) { if (fx.length < 380) fx.push({ k: 'star', x, y, vx, vy, life, max: life, col, r0: r || 3 }); }
+function ring(x, y, col, r1, life, flat) { if (fx.length < 380) fx.push({ k: 'ring', x, y, life, max: life, col, r1, flat: flat === undefined ? 0.55 : flat }); }
 function stepFx(dt) {
   for (let i = fx.length - 1; i >= 0; i--) { const p = fx[i]; if ((p.life -= dt) <= 0) { fx.splice(i, 1); continue; } if (p.k !== 'ring') { p.x += p.vx * dt; p.y += p.vy * dt; const d = Math.exp(-dt * (p.k === 'spark' ? 3 : 4)); p.vx *= d; p.vy *= d; } }
 }
@@ -1072,8 +1075,9 @@ function drawFx(under) {
 }
 function dustPuffs(f, n, col, sp) { for (let i = 0; i < n; i++) puff(f.x + rand(-5, 5), f.y + rand(-1, 2), rand(-1, 1) * (sp || 30), rand(-8, 4), rand(0.3, 0.55), col || '#e4d8b0', 2, 4, 0); }
 const groundCol = () => { const S_ = SURF[stage.def.surf]; return S_[0]; };
-function hitBurst(o, ang, strong) {
-  const n = strong ? 9 : 5; for (let i = 0; i < n; i++) { const a = ang + rand(-0.9, 0.9), v = rand(90, strong ? 260 : 170); spark(o.x, o.y - 8, Math.cos(a) * v, Math.sin(a) * v * 0.75, rand(0.15, 0.32), i % 3 ? '#ffe04a' : '#ffffff'); }
+function hitBurst(o, ang, strong, mine) {
+  if (!mine) { for (let i = 0; i < (strong ? 4 : 2); i++) { const a = ang + rand(-0.8, 0.8), v = rand(80, 200); spark(o.x, o.y - 8, Math.cos(a) * v, Math.sin(a) * v * 0.75, rand(0.12, 0.25), '#ffffff'); } return; }
+  const n = strong ? 8 : 5; for (let i = 0; i < n; i++) { const a = ang + rand(-0.9, 0.9), v = rand(90, strong ? 260 : 170); spark(o.x, o.y - 8, Math.cos(a) * v, Math.sin(a) * v * 0.75, rand(0.15, 0.32), i % 3 ? '#ffe04a' : '#ffffff'); }
   star(o.x, o.y - 10, 0, 0, 0.22, '#ffffff', strong ? 7 : 4); if (strong) { ring(o.x, o.y, '#ffffff', 34, 0.3); star(o.x + rand(-8, 8), o.y - 14, rand(-20, 20), -20, 0.3, '#ffe04a', 4); }
   for (let i = 0; i < 3; i++) puff(o.x, o.y, Math.cos(ang) * rand(20, 70), Math.sin(ang) * rand(10, 40), 0.35, groundCol(), 2, 3, 0);
 }
@@ -1312,7 +1316,7 @@ function clientStep(dt) {
   if (BN.snap && BN.snapGot) { BN.snapGot = false; clientApply(BN.snap); } if (me && (me.flash > 0 || me.hitFx > 0 || (me.atk && me.atk.t < 0.18))) G.shakeOK = 0.3;
   const k = 1 - Math.exp(-dt * 22);
   for (const f of fighters) {
-    if (f.tx !== undefined && !f.fall) { f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; } else if (f.tx !== undefined) { f.x = f.tx; f.y = f.ty; }
+    if (f.tx !== undefined && !f.fall) { const ex = f.tx + (f.vx || 0) * 0.05, ey = f.ty + (f.vy || 0) * 0.05; f.x += (ex - f.x) * k; f.y += (ey - f.y) * k; } else if (f.tx !== undefined) { f.x = f.tx; f.y = f.ty; }
     const sp = Math.hypot(f.vx, f.vy); f.anim = (f.anim + dt * (sp > 90 ? 17 : sp > 15 ? 11 : 0)) % 8;
     for (let i = f.trail.length - 1; i >= 0; i--) if ((f.trail[i].t -= dt) <= 0) f.trail.splice(i, 1);
     if ((f.roll > 0 || (f.hook && f.hook.state === 'pull')) && Math.random() < dt * 40) f.trail.push({ x: f.x, y: f.y - (f.z || 0), t: 0.2, dir: dirOf(f) });
@@ -1849,6 +1853,16 @@ function addBots(n, teamOf) {
   for (let k = 0; k < n; k++) { const f = newFighter('player', fighters.length, 0), peak = Math.min(7, RankState ? RankState.peak : 0), ci = ((Math.random() * (peak + 1) | 0) * 16) + (Math.random() * 16 | 0); f.bot = true; applyChar(f, ci, 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.name = pool[k % pool.length] || ('PLAYER' + (100 + k)); if (teamOf) f.team = teamOf(k); fighters.push(f); made++; }
   return made;
 }
+
+// ---------------------------------------------------------------- aim assist: keyboard and touch players swing at the enemy that is close to where they face
+function assistAim(f, kind) {
+  if (f.kind !== 'player' || f.bot || (f.in && f.in.aim != null) || f.stun > 0) return;
+  const ranged = kind === 'bow' || (WDEFS[kind] && WDEFS[kind].ranged), reach = ranged ? 240 : 62, cone = ranged ? 0.5 : 1.15; let best = null, bd = 1e9;
+  for (const o of fighters) { if (o === f || !alive(o) || o.kind === 'wild' || (o.team != null && o.team === f.team)) continue; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy); if (d > reach || d < 1) continue; if (Math.abs(angDiff(Math.atan2(dy, dx), f.aim)) > cone) continue; if (d < bd) { bd = d; best = o; } }
+  if (best) f.aim = Math.atan2(best.y - f.y, best.x - f.x);
+}
+const _startAtk = startAtk;
+startAtk = function (f, kind) { const busy = f.atk || f.atkCd > 0 || f.stun > 0 || f.ko > 0 || f.fall || f.roll > 0 || f.taunt > 0; if (!busy) { let k = kind; if (k === 'sword') k = f.main || 'sword'; else if (k === 'spear') k = f.alt || 'spear'; assistAim(f, k); } return _startAtk(f, kind); };
 
 
 // ================================================================ CONTENT FACTORY: elements, 8 movement styles, weapons, specials, 128 fighters, 100+ gift items
@@ -2481,6 +2495,20 @@ rankMatch = function (won, size) {
   return res;
 };
 
+// ---- the controls page (pause menu)
+const CTL = { open: false };
+function controlsDraw() {
+  if (!CTL.open) return; const W = innerWidth, H = innerHeight, small = H < 430; hits = []; sx.fillStyle = 'rgb(6,8,20)'; sx.fillRect(0, 0, W, H);
+  write('CONTROLS', W / 2, small ? 18 : 30, '#ffe04a', small ? 20 : 26);
+  const keys = [['W A S D', 'move'], ['SHIFT', 'run'], ['SPACE', 'roll (you cannot be hit while rolling)'], ['J  /  CLICK', 'your weapon (hold to keep swinging)'], ['F', 'second weapon (spear or bow)'], ['E  /  RIGHT CLICK', 'grapple hook'], ['Z  /  C', 'special attack'], ['Q  /  X', 'use your item'], ['T', 'taunt'], ['MOUSE', 'aim'], ['V', 'mute / unmute mic (friends rooms)'], ['P  /  ESC', 'pause'], ['N', 'sound on / off']];
+  const touchL = [['LEFT SIDE', 'drag to move'], ['HIT', 'your weapon'], ['SPEAR / BOW', 'second weapon'], ['ROLL', 'dodge, safe while rolling'], ['HOOK', 'grapple'], ['SPECIAL', 'special attack'], ['ITEM', 'use your item'], ['TAUNT', 'taunt']];
+  const two = W >= 640, cw = two ? Math.min(430, (W - 36) / 2) : W - 20, lh = small ? 17 : 22, y0 = small ? 40 : 62;
+  const col = (title, rows, x) => { write(title, x + cw / 2, y0, '#8fd45a', small ? 12 : 14); rows.forEach((r, i) => { const y = y0 + 16 + i * lh + (small ? 4 : 8); write(r[0], x + 6, y, '#ffe04a', small ? 10 : 12, 'left'); write(r[1], x + cw * 0.42, y, '#ffffff', small ? 10 : 12, 'left'); }); };
+  col('KEYBOARD + MOUSE', keys, two ? W / 2 - cw - 8 : 10); if (two) col('PHONE / TOUCH', touchL, W / 2 + 8);
+  write('Tip: your fighter has its own weapon and special. Pick it on the fighter screen.', W / 2, H - (small ? 56 : 74), '#9aa4d8', small ? 10 : 12);
+  button(W / 2 - 110, H - (small ? 44 : 56), 220, small ? 32 : 40, 'DONE', '#2c9a50', () => { CTL.open = false; hits = []; }, 14);
+}
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -2503,6 +2531,7 @@ addEventListener('keydown', e => {
   if (!e.repeat) {
     if (G.scene === 'play') {
       if (replay) { skipReplay(); return; }
+      if (CTL.open) { if (c === 'Escape' || c === 'KeyP' || c === 'Enter') { CTL.open = false; hits = []; } return; }
       if (c === 'KeyV' && BN.role) { if (voiceAllowed()) voiceToggleMute(); return; }
       if (c === 'KeyV' && !G.paused && !BN.role && rec.length > 20) { G.zoomT = 0; startReplay(4.5); return; }
       if (c === 'Escape' || c === 'KeyP') { G.paused = !G.paused; hits = []; keysClear(); return; }
@@ -2650,9 +2679,9 @@ function hud() {
   if (G.over && !replay && !(G.hl && G.over.t > 1.6)) { sx.fillStyle = 'rgba(0,0,0,0.35)'; sx.fillRect(0, innerHeight * 0.4, innerWidth, 70); write(G.over.winner === fighters[0] ? 'YOU WIN!' : G.over.winner.name + ' WINS', innerWidth / 2, innerHeight * 0.4 + 35, '#ffe04a', 34); }
   if (G.paused) {
     sx.fillStyle = 'rgba(8,10,24,0.82)'; sx.fillRect(0, 0, innerWidth, innerHeight); hits = [];
-    const mid = innerWidth / 2, H = innerHeight, short = H < 430;
-    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
-      : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); startStage(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; startStage(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => startStage(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
+    const mid = innerWidth / 2, H = innerHeight, short = H < 520;
+    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
+      : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); startStage(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; startStage(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => startStage(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
     const cols = short ? 2 : 1, bw = Math.min(230, (innerWidth - 30) / cols - 6), bh = short ? 34 : 40, gap = short ? 8 : 10, rows = Math.ceil(items.length / cols), total = rows * (bh + gap) - gap, y0 = Math.max(56, (H - total) / 2 + 14);
     write('PAUSED', mid, y0 - 30, '#ffffff', short ? 22 : 28); if (Voice.err && BN.role) write(Voice.err, mid, H - 14, '#ff9a8a', 11);
     items.forEach((it, i) => { const c = i % cols, r = Math.floor(i / cols), x = mid - (cols * bw + (cols - 1) * 10) / 2 + c * (bw + 10); button(x, y0 + r * (bh + gap), bw, bh, it[0], it[1], it[2], short ? 12 : 14); });
@@ -2696,7 +2725,7 @@ function render() {
     const [a, b, vw, vh] = camStep(camFresh); camFresh = false;
     sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height);
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
-    sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); drawFeed(); playersDraw(); askDraw(); confirmDraw(); sx.restore();
+    sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); drawFeed(); playersDraw(); controlsDraw(); askDraw(); confirmDraw(); sx.restore();
   }
   else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
 }
@@ -2719,7 +2748,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.BR = {
-  statsRecord: (w) => statsRecord(w), matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
