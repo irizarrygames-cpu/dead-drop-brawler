@@ -1518,6 +1518,8 @@ function impactSound(fx) {
   else if (fx === 'dagger') tone(1000, 500, 0.05, 0.12, 'square'); else if (fx === 'arrow') tone(700, 300, 0.09, 0.18, 'triangle');
 }
 
+// CrazyGames copy: window.DD_CG is set by that build's loader. It turns off accounts, friends, ranked and voice chat.
+const CGB = (() => { try { return !!window.DD_CG; } catch (e) { return false; } })();
 
 // ================================================================ ACCOUNTS + FRIENDS + INVITES (the same Dead Drop account works here)
 const SUPA = { url: 'https://pjahfkdvahdfjleyfors.supabase.co', key: 'sb_publishable_2cL981OU2O07OL2I462R4g_3Ruwcy_x' };
@@ -1609,6 +1611,8 @@ function friendsScreen() {
 }
 function acctStart() { if (typeof localStorage !== 'undefined' && !Acct.user) Acct.restore().catch(() => { }); }
 
+if (CGB) { Acct.restore = async () => { }; Acct.ready = () => false; Acct.user = null; }
+
 
 // ---------------------------------------------------------------- saving: your fighter, weapons and win count follow your account
 const Stats = { wins: 0, matches: 0, kos: 0 };
@@ -1678,7 +1682,7 @@ async function voiceEnable() {
   Voice.asking = false;
 }
 function voiceDisable() { if (Voice.stream) { for (const t of Voice.stream.getTracks()) t.stop(); } Voice.on = false; Voice.track = null; Voice.stream = null; voiceRoute(); }
-const voiceAllowed = () => !!BN.role && BN.kind !== 'ranked' && !BN.autoStart;      // friends rooms and parties only, never random matches
+const voiceAllowed = () => !CGB && !!BN.role && BN.kind !== 'ranked' && !BN.autoStart;      // friends rooms and parties only, never random matches
 function voiceToggleMute() {
   if (!voiceAllowed() && !Voice.on) return;
   if (!Voice.on) {
@@ -2221,6 +2225,7 @@ function queueScreen() {
 }
 // the online menu: friends on one side, ranked random matches on the other
 function onlineScreen() {
+  if (CGB) { cgbOnline(); return; }
   const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
   write('PLAY ONLINE', mid, small ? 18 : 30, '#ffe04a', small ? 20 : 28);
   const pw = Math.min(290, (W - 30) / 2), y0 = small ? 40 : 66, bh = small ? 34 : 44, gap = small ? 8 : 12, lx = mid - pw - 6, rx = mid + 6;
@@ -2338,7 +2343,7 @@ function lobbyScreen() {
   const by = H - (small ? 44 : 54), bh = small ? 30 : 38;
   button(10, by, 80, bh, 'LEAVE', '#8a2a3a', () => bnLeave(), 12);
   if (rk) { button(92, by, 76, bh, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 11); button(174, by, 76, bh, 'PLAYERS', '#3a3f58', () => openPlayers(), 10); write(BN.roster.length < (BN.cap || 2) ? 'Waiting for players ' + BN.roster.filter(e => !e.bot).length + '/' + (BN.autoStart && BN.autoStart.humans || BN.cap) : BN.cd > 0 ? 'Starting in ' + Math.ceil(BN.cd) : 'Everyone is here!', W - 14, by + bh / 2, '#ffe04a', small ? 13 : 16, 'right'); return; }
-  button(92, by, 76, bh, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 11); button(174, by, 76, bh, 'INVITE', '#3a5a9a', () => { G.scene = 'friends'; if (Acct.user) Acct.loadFriends().catch(() => { }); }, 11); button(256, by, 76, bh, 'PLAYERS', '#3a3f58', () => openPlayers(), 10);
+  button(92, by, 76, bh, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 11); if (!CGB) { button(174, by, 76, bh, 'INVITE', '#3a5a9a', () => { G.scene = 'friends'; if (Acct.user) Acct.loadFriends().catch(() => { }); }, 11); button(256, by, 76, bh, 'PLAYERS', '#3a3f58', () => openPlayers(), 10); }
   if (voiceAllowed()) button(338, by, 90, bh, voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9);
   if (host && kind === 'room') { button(W - 10 - Math.min(150, W - 440), by, Math.min(150, W - 440), bh, 'START', '#2c9a50', () => bnStart(), 15); const y2 = by - (small ? 36 : 44), h2 = small ? 28 : 34, n4 = 4, w4 = Math.min(150, (W - 24) / n4 - 4), x0 = W - 10 - n4 * w4 - (n4 - 1) * 4;
     button(x0, y2, w4, h2, 'NEW MAPS', '#3a3f58', () => { BN.cands = bnRoll(); BN.votes = {}; bnEach('safe', bnRosterMsg()); }, 11); button(x0 + w4 + 4, y2, w4, h2, 'COMPUTERS ' + G.zombies, '#3a3f58', () => { G.zombies = (G.zombies + 1) % 4; bnEach('safe', bnRosterMsg()); }, 10); button(x0 + 2 * (w4 + 4), y2, w4, h2, heartsLabel(), '#3a3f58', () => { cycleHearts(); bnEach('safe', bnRosterMsg()); }, 11); button(x0 + 3 * (w4 + 4), y2, w4, h2, 'TEAMS: ' + (BN.teamsOn ? 'ON' : 'OFF'), BN.teamsOn ? '#2c9a50' : '#3a3f58', () => { BN.teamsOn = !BN.teamsOn; bnEach('safe', bnRosterMsg()); }, 11); }
@@ -2600,6 +2605,67 @@ function drawLight() {
   g.fillStyle = grd; g.fillRect(VIS.x0, VIS.y0, VIS.x1 - VIS.x0, VIS.y1 - VIS.y0);
 }
 
+// ================================================================ CRAZYGAMES copy only (window.DD_CG + window.DD_SDK come from that build's loader)
+const CGBS = { ad: false, lastAd: Date.now(), lastOver: false, playing: false, mute: false, room: '', joinable: false, booted: false, copied: 0 };
+const cgbSdk = () => (CGB && window.DD_SDK) || null;
+const cgbTry = f => { try { return f(); } catch (e) { return undefined; } };
+const cgbSetting = k => { const q = cgbSdk(); return !!(q && cgbTry(() => q.game.settings && q.game.settings[k])); };
+function cgbAd(type, done) {      // ads: the game goes quiet while one plays
+  const q = cgbSdk(); if (!q || !q.ad || CGBS.ad) { if (done) done(false); return false; }
+  CGBS.lastAd = Date.now();
+  try { q.ad.requestAd(type, { adStarted: () => { CGBS.ad = true; }, adFinished: () => { CGBS.ad = false; if (done) done(true); }, adError: () => { CGBS.ad = false; if (done) done(false); } }); } catch (e) { CGBS.ad = false; if (done) done(false); return false; }
+  return true;
+}
+function cgbBoot() {
+  const q = cgbSdk(); if (!q || CGBS.booted) return; CGBS.booted = true;
+  try { if (window.DD_USER) BN.name = cleanName(String(window.DD_USER)).slice(0, 10) || BN.name; } catch (e) { }
+  cgbTry(() => q.game.addJoinRoomListener(p => { const c = String((p && p.room) || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); if (c.length === 5 && !(BN.role && BN.code === c)) { if (BN.role) bnLeave(); bnJoin(c); } }));
+  const code = cgbTry(() => (q.game.inviteParams && q.game.inviteParams.room) || q.game.getInviteParam('room'));
+  if (code) { bnJoin(String(code).toUpperCase().slice(0, 5)); return; }
+  if (cgbTry(() => q.game.isInstantMultiplayer)) bnCreate();
+}
+function cgbSync() {
+  const q = cgbSdk(); if (!q) return;
+  if (!CGBS.booted && G.scene === 'title') cgbBoot();
+  const mute = cgbSetting('muteAudio') || CGBS.ad; CGBS.mute = mute; if (typeof master !== 'undefined' && master) { const want = mute || muted ? 0 : 0.8; if (master.gain.value !== want) master.gain.value = want; }
+  const over = !!G.over && G.scene === 'play' && !G.tut && !G.demo;
+  if (over && !CGBS.lastOver && Date.now() - CGBS.lastAd > 180000) cgbAd('midgame');
+  CGBS.lastOver = over;
+  const playing = G.scene === 'play' && !G.paused && !G.over && !G.demo && !G.tut && !CGBS.ad;
+  if (playing !== CGBS.playing) { CGBS.playing = playing; cgbTry(() => playing ? q.game.gameplayStart() : q.game.gameplayStop()); }
+  const room = BN.role && BN.code && (BN.kind === 'room' || BN.kind === 'party') ? BN.code : '', joinable = !!room && G.scene === 'lobby' && BN.roster.length < (BN.cap || 6);
+  if (room !== CGBS.room || joinable !== CGBS.joinable) {
+    if (room) { cgbTry(() => q.game.updateRoom({ roomId: room, isJoinable: joinable, inviteParams: { room } })); cgbTry(() => joinable ? q.game.showInviteButton({ room }) : q.game.hideInviteButton()); }
+    else { cgbTry(() => q.game.leftRoom()); cgbTry(() => q.game.hideInviteButton()); }
+    CGBS.room = room; CGBS.joinable = joinable;
+  }
+}
+function cgbCopyInvite() {
+  const q = cgbSdk(); const link = (q && cgbTry(() => q.game.inviteLink({ room: BN.code }))) || BN.code; const done = () => { CGBS.copied = Date.now(); };
+  const old = () => { try { const t = document.createElement('textarea'); t.value = link; t.style.position = 'fixed'; t.style.left = '-999px'; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); } catch (e) { } };
+  try { navigator.clipboard.writeText(String(link)).then(done, old); } catch (e) { old(); }
+  return link;
+}
+function cgbOverlay() {      // the COPY INVITE LINK button in the lobby
+  if (G.scene !== 'lobby' || !BN.role || !BN.code) return;
+  const w = Math.min(190, innerWidth * 0.3); button(innerWidth - w - 8, 8, w, 30, Date.now() - CGBS.copied < 2200 ? 'LINK COPIED!' : 'COPY INVITE LINK', '#3a5a9a', () => cgbCopyInvite(), 11);
+}
+// no accounts and no random players here: friends rooms and parties by code or invite link
+function cgbOnline() {
+  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
+  write('PLAY WITH FRIENDS', mid, small ? 18 : 30, '#ffe04a', small ? 20 : 28);
+  const pw = Math.min(330, W - 30), y0 = small ? 40 : 66, bh = small ? 34 : 44, gap = small ? 8 : 12, lx = mid - pw / 2;
+  box(lx, y0, pw, H - y0 - (small ? 56 : 70), '#1a2038');
+  button(lx + 10, y0 + 14, pw - 20, bh, 'MAKE A ROOM  (UP TO 6)', '#2c9a50', () => { bnCreate(); }, small ? 12 : 14);
+  button(lx + 10, y0 + 14 + bh + gap, pw - 20, bh, 'JOIN WITH A CODE', '#3a5a9a', () => askText('TYPE THE ROOM OR PARTY CODE', '', 5, 'code', c => bnJoin(c)), small ? 12 : 14);
+  write('Share the invite link or the 5-letter code.', mid, y0 + 14 + 2 * (bh + gap) + 8, '#9aa4d8', small ? 9 : 11);
+  const by = H - (small ? 46 : 58), n = 3, bw = Math.min(150, (W - 20 - (n - 1) * 6) / n), x0 = mid - (n * bw + (n - 1) * 6) / 2, h = small ? 32 : 40;
+  button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12);
+  button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
+  button(x0 + 2 * (bw + 6), by, bw, h, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 12);
+  if (BN.status) write(BN.status, mid, H - (small ? 62 : 78), '#ffe04a', small ? 11 : 14); if (BN.err) write(BN.err, mid, H - (small ? 62 : 78), '#ff7a6a', small ? 10 : 13);
+}
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -2694,7 +2760,7 @@ function thumb(i) {
   thumbs[i] = cv; return cv;
 }
 let installEv = null, iosTip = 0;
-try { addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; }); addEventListener('appinstalled', () => { installEv = null; }); if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof location !== 'undefined' && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { }
+try { addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; }); addEventListener('appinstalled', () => { installEv = null; }); if (typeof navigator !== 'undefined' && !CGB && navigator.serviceWorker && typeof location !== 'undefined' && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { }
 const standalone = () => { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { return false; } };
 const isIOS = () => { try { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; } };
 function installApp() { if (installEv) { installEv.prompt(); installEv.userChoice.finally(() => { installEv = null; }); } else iosTip = T; }
@@ -2708,9 +2774,9 @@ function titleScreen() {
   write('KNOCK YOUR FRIENDS OFF THE EDGE', W / 2, ly0 + big * 1.72 + bob, '#c9d0ff', Math.max(10, Math.min(15, W / 48)));
   { const bw_ = Math.min(200, (innerWidth - 30) / 2); button(innerWidth / 2 - bw_ - 5, innerHeight - 90, bw_, 48, 'PLAY', '#2c9a50', () => { let seen = true; try { seen = !!localStorage.getItem('dd_brawl_tut'); } catch (e) { } if (!seen) startTutorial(); else { G.scene = 'chars'; hits = []; } }, 20); button(innerWidth / 2 + 5, innerHeight - 90, bw_, 48, 'ONLINE', '#3a5a9a', () => { G.scene = 'online'; BN.err = ''; hits = []; }, 18); }
   rankBadge(10, 10, Math.min(190, innerWidth * 0.22));
-  if (!standalone() && (installEv || isIOS())) { const iw = Math.min(150, innerWidth * 0.22); button(innerWidth - iw - 10, 10, iw, 30, 'INSTALL APP', '#6a4ac8', () => installApp(), 11); }
+  if (!CGB && !standalone() && (installEv || isIOS())) { const iw = Math.min(150, innerWidth * 0.22); button(innerWidth - iw - 10, 10, iw, 30, 'INSTALL APP', '#6a4ac8', () => installApp(), 11); }
   if (iosTip && T - iosTip < 9) { const w_ = Math.min(360, innerWidth - 20); box(innerWidth / 2 - w_ / 2, innerHeight * 0.3, w_, 78, '#2a2a5a'); write('To install on iPhone / iPad:', innerWidth / 2, innerHeight * 0.3 + 18, '#ffe04a', 13); write('tap the Share button, then', innerWidth / 2, innerHeight * 0.3 + 40, '#ffffff', 12); write('"Add to Home Screen"', innerWidth / 2, innerHeight * 0.3 + 60, '#ffffff', 12); }
-  { const bw_ = Math.min(200, (innerWidth - 30) / 2), by_ = innerHeight - 34; button(innerWidth / 2 - bw_ - 5, by_, bw_, 26, 'HOW TO PLAY', '#3a3f58', () => startTutorial(), 11); button(innerWidth / 2 + 5, by_, bw_, 26, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') + '  (' + Acct.profile.username + ')' : 'SIGN IN', '#3a3f58', () => { if (Acct.user) { G.scene = 'friends'; hits = []; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 11); }
+  { const bw_ = Math.min(200, (innerWidth - 30) / 2), by_ = innerHeight - 34; button(CGB ? innerWidth / 2 - bw_ / 2 : innerWidth / 2 - bw_ - 5, by_, bw_, 26, 'HOW TO PLAY', '#3a3f58', () => startTutorial(), 11); if (!CGB) button(innerWidth / 2 + 5, by_, bw_, 26, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') + '  (' + Acct.profile.username + ')' : 'SIGN IN', '#3a3f58', () => { if (Acct.user) { G.scene = 'friends'; hits = []; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 11); }
 }
 function selectScreen() {
   menuBack();
@@ -2761,7 +2827,7 @@ function hud() {
     if (me_.item) { const img = ITEMS[me_.item].img; sx.drawImage(img, p.item.x - 11, p.item.y - 40, 22, 22); }
     if (joy.id !== null) { sx.fillStyle = 'rgba(255,255,255,0.14)'; sx.beginPath(); sx.arc(joy.ox, joy.oy, 52, 0, TAU); sx.fill(); sx.fillStyle = 'rgba(255,255,255,0.55)'; sx.beginPath(); sx.arc(joy.ox + joy.dx * 38, joy.oy + joy.dy * 38, 22, 0, TAU); sx.fill(); }
   }
-  if (!touch && T < 9 && !G.paused) write('WASD move   SPACE roll   J or click sword   F second weapon   Z special   V replay   E or right-click grapple   Q use item   T taunt', innerWidth / 2, innerHeight - 18, '#ffffff', 11);
+  if (!touch && T < 9 && !G.paused && !window.PROMO) write('WASD move   SPACE roll   J or click sword   F second weapon   Z special   V replay   E or right-click grapple   Q use item   T taunt', innerWidth / 2, innerHeight - 18, '#ffffff', 11);
   if (!touch && me_.item && !G.paused) { const img = ITEMS[me_.item].img; box(12, 56, 190, 30, '#3a2a5a'); sx.drawImage(img, 18, 59, 24, 24); write(ITEMS[me_.item].name, 48, 66, '#ffe04a', 10, 'left'); write('press Q: ' + ITEMS[me_.item].tip, 48, 79, '#ffffff', 8, 'left'); }
   if (!touch && (me_.hammer > 0 || me_.chick > 0) && !G.paused) write((me_.hammer > 0 ? 'HAMMER x' + me_.hammer : 'CHICKEN x' + me_.chick) + '  (hit to swing)', 12, 100, '#ff9ac0', 10, 'left');
   tutorialHud();
@@ -2771,7 +2837,7 @@ function hud() {
   if (G.paused) {
     sx.fillStyle = 'rgba(8,10,24,0.82)'; sx.fillRect(0, 0, innerWidth, innerHeight); hits = [];
     const mid = innerWidth / 2, H = innerHeight, short = H < 520;
-    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
+    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ...(CGB ? [] : [['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()]]), ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
       : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); startStage(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; startStage(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => startStage(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
     const cols = short ? 2 : 1, bw = Math.min(230, (innerWidth - 30) / cols - 6), bh = short ? 34 : 40, gap = short ? 8 : 10, rows = Math.ceil(items.length / cols), total = rows * (bh + gap) - gap, y0 = Math.max(56, (H - total) / 2 + 14);
     write('PAUSED', mid, y0 - 30, '#ffffff', short ? 22 : 28); if (Voice.err && BN.role) write(Voice.err, mid, H - 14, '#ff9a8a', 11);
@@ -2789,8 +2855,8 @@ function camStep(snapNow) {
   let bw, bh; if (asp >= VIEW_W / VIEW_H) { bh = VIEW_H; bw = VIEW_H * asp; } else { bw = VIEW_W; bh = VIEW_W / asp; }
   const f0 = Math.min(1, BW / bw, BH / bh); bw *= f0; bh *= f0;
   const FL = replay ? replay.frames[replay.i].f : fighters, me = FL[0], alive_ = q => q && q.ko <= 0 && !q.gone && !q.out && q.kind !== 'wild';
-  let who = alive_(me) ? me : null; if (!who) { let bd = 1e9; for (const q of FL) if (alive_(q)) { const d = me ? Math.hypot(q.x - me.x, q.y - me.y) : 0; if (d < bd) { bd = d; who = q; } } }
-  const tx = who ? who.x : (me ? me.x : SW / 2), ty = who ? who.y - 8 : (me ? me.y : SH / 2), tz = touch ? 1.42 : 1.3;
+  let who = window.PROMO && window.PROMO.who && alive_(window.PROMO.who) ? window.PROMO.who : alive_(me) ? me : null; if (!who) { let bd = 1e9; for (const q of FL) if (alive_(q)) { const d = me ? Math.hypot(q.x - me.x, q.y - me.y) : 0; if (d < bd) { bd = d; who = q; } } }
+  const pt_ = window.PROMO && window.PROMO.pt, tx = pt_ ? pt_.x : who ? who.x : (me ? me.x : SW / 2), ty = pt_ ? pt_.y : who ? who.y - 8 : (me ? me.y : SH / 2), tz = (touch ? 1.42 : 1.3) * ((window.PROMO && window.PROMO.z) || 1);
   const k = snapNow || !who ? 1 : 0.2; if (snapNow || Math.hypot(cam.x - tx, cam.y - ty) > 260) { cam.x = tx; cam.y = ty; } else { cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k); } cam.z = lerp(cam.z, tz, 0.15);
   const vw = bw / cam.z, vh = bh / cam.z;
   const cx = clamp(cam.x, -PAD + vw / 2, SW + PAD - vw / 2), cy = clamp(cam.y, -PAD + vh / 2, SH + PAD - vh / 2);
@@ -2816,9 +2882,9 @@ function render() {
     const [a, b, vw, vh] = camStep(camFresh); camFresh = false;
     sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height);
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
-    sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); drawFeed(); playersDraw(); controlsDraw(); askDraw(); confirmDraw(); sx.restore();
+    sx.save(); sx.scale(DPR, DPR); if (!(window.PROMO && window.PROMO.clean)) { hud(); } else { hits = []; } drawPodium(); drawFeed(); playersDraw(); controlsDraw(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -2833,13 +2899,13 @@ buildStage(0); acctStart();
 let last = performance.now();
 let errCount = 0;
 function frame(now) {
-  try { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; update(dt); render(); errCount = 0; }
+  try { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (CGB) cgbSync(); update(dt); render(); errCount = 0; }
   catch (e) { errCount++; try { console.error(e); screenCv.width = screenCv.width; } catch (e2) { } if (errCount > 20) { errCount = 0; try { if (BN.role) bnLeave(true); } catch (e3) { } G.scene = 'title'; G.paused = false; G.tut = null; fighters.length = 0; hits = []; } }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 window.BR = {
-  burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
