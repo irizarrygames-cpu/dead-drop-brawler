@@ -540,7 +540,7 @@ function hurt(o, from, dmg, kbMul, ang, strong, fx) {
   burst(o.x, o.y, '#ffffff', 6, 100, 10);
   if (fx === 'chicken') { popText(o.x, o.y - 32, 'BAWK!', '#ffe04a', true); tone(900, 300, 0.25, 0.22, 'sawtooth'); tone(300, 900, 0.2, 0.2, 'square', 0.12); say(o, 'REALLY?!', 1.2); }
   else if (fx === 'hammer') { popText(o.x, o.y - 32, 'SQUEAK!', '#ff7ab0', true); tone(1500, 600, 0.3, 0.25, 'sine'); tone(200, 60, 0.2, 0.3, 'square'); shake = 0.35; if (mine_) hitStop = 0.08; burst(o.x, o.y, '#ff7ab0', 10, 140, 10); }
-  else { if (mine_ || o.pct > 110) popText(o.x, o.y - 30, strong && Math.random() < 0.7 ? HIT_WORDS[Math.random() * HIT_WORDS.length | 0] : Math.round(o.pct) + '%', o.pct > 100 ? '#ff6a5a' : '#ffffff', strong); tone(strong ? 120 : 170, 60, 0.12, 0.28, 'square'); hiss(1400, 1, 0.2, 0.08); }
+  else { if (mine_ || o.pct > 110) popText(o.x, o.y - 30, strong && Math.random() < 0.3 ? HIT_WORDS[Math.random() * HIT_WORDS.length | 0] : Math.round(o.pct) + '%', o.pct > 100 ? '#ff6a5a' : '#ffffff', strong); tone(strong ? 120 : 170, 60, 0.12, 0.28, 'square'); hiss(1400, 1, 0.2, 0.08); }
   if (o.kind !== 'player' && Math.random() < 0.3) say(o, ['OW!', 'HEY!', 'OOF', 'RUDE!'][Math.random() * 4 | 0], 0.9);
   if (o.pct > 130 && strong && mine_) { G.slow = Math.max(G.slow, 0.3); }
 }
@@ -676,7 +676,7 @@ function update(dt) {
   T += dt; musicTick(); rqTick(dt); rankedTick(dt); if (BN.role === 'host') netHostTick(dt); if (G.scene === 'play' && !BN.role && isCoarse() && innerHeight > innerWidth * 1.1) { G.paused = true; return; } if ((G.scene !== 'play' && !(G.scene === 'title' && G.demo)) || (G.paused && !BN.role && !G.demo)) return;
   if (BN.role === 'client') { clientStep(dt); return; }
   if (replay) { stepReplay(dt); return; }
-  if (G.over && G.hl && G.over.t > 1.6) { G.over.t += dt; stepFx(dt); if (G.over.t > PODIUM_SECS && BN.role !== 'client') startStage(stage.i); return; }
+  if (G.over && G.hl && G.over.t > 1.6) { G.over.t += dt; stepFx(dt); if (G.over.t > PODIUM_SECS && BN.role !== 'client') restartMatch(stage.i); return; }
   if (G.zoomT > 0) G.zoomT -= dt;
   if (hitStop > 0) { hitStop -= dt; return; }
   if (G.slow > 0) { G.slow -= dt; dt *= 0.45; }
@@ -688,7 +688,7 @@ function update(dt) {
   for (const p of stage.props) if (p.squash > 0) p.squash -= dt;
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; if ((p.life -= dt) <= 0) { parts.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vz -= 260 * dt; p.z += p.vz * dt; if (p.z < 0) { p.z = 0; p.vz = 0; } p.vy += p.g * dt; }
   for (let i = pops.length - 1; i >= 0; i--) if ((pops[i].t += dt) > 1.1) pops.splice(i, 1);
-  if (G.over && G.hl) { G.over.t += dt; } else if (G.over) { G.over.t += dt; if (!G.over.rp && G.over.t > 1.3) { G.over.rp = 1; G.zoomT = 0; if (BN.role || !startReplay(3.6)) G.over.rp = 2; } else if (G.over.rp === 1 && !replay) { G.over.rp = 2; G.over.t = 2.4; } if (G.over.t > 3.6) startStage(stage.i); }
+  if (G.over && G.hl) { G.over.t += dt; } else if (G.over) { G.over.t += dt; if (!G.over.rp && G.over.t > 1.3) { G.over.rp = 1; G.zoomT = 0; if (BN.role || !startReplay(3.6)) G.over.rp = 2; } else if (G.over.rp === 1 && !replay) { G.over.rp = 2; G.over.t = 2.4; } if (G.over.t > 3.6) restartMatch(stage.i); }
 }
 
 // ---------------------------------------------------------------- weapons in hand
@@ -730,7 +730,7 @@ function drawFighter(f) {
   const warnNow = f.atk && f.atk.t < f.atk.warn;
   if (!f.fall && f.roll <= 0 && !warnNow && (f.kind === 'player' || f.atk || f.hammer > 0 || f.chick > 0)) {
     const hd = handOf(f); if (f.kind !== 'player') g.globalAlpha = 0.92;
-    if (hd.trail) { for (let i = 0; i < 12; i++) { const an = hd.trail.a0 + (hd.ang - hd.trail.a0) * (1 - i / 14); g.globalAlpha = 1 - i / 12; px(g, Math.round(f.x + Math.cos(an) * 30), Math.round(f.y - 11 + Math.sin(an) * 22), 2, 2, hd.id === 'hammer' ? '#ff9ac0' : i < 3 ? '#ffffff' : '#bfe8ff'); } g.globalAlpha = 1; }
+    if (hd.trail || hd.attacking) drawSwingTrail(f, hd);
     if (hd.id === 'spear') drawWeapon('spear', hd.x, hd.y, hd.ang); else if (hd.id === 'hammer') drawMallet(hd.x, hd.y, hd.ang); else if (hd.id === 'chicken') drawChickenHand(hd.x, hd.y, hd.ang); else if (hd.id === 'axe') drawAxe(hd.x, hd.y, hd.ang); else if (hd.id === 'dagger') drawDagger(hd.x, hd.y, hd.ang); else if (hd.id === 'gloves') drawGlove(hd.x, hd.y, hd.ang, hd.ext || 0); else if (hd.id === 'bow') drawBowHand(hd.x, hd.y, hd.ang, hd.pull || 0); else if (WDEFS[hd.id]) drawProcWeapon(WDEFS[hd.id], hd); else drawSword(hd.x, hd.y, hd.ang); g.globalAlpha = 1;
   } else if (warnNow && !f.fall) { px(g, X - 2, Y - 42, 5, 9, OUT); px(g, X - 1, Y - 41, 3, 4, '#ffe04a'); px(g, X - 1, Y - 36, 3, 2, '#ffe04a'); }
   // the rope
@@ -1764,7 +1764,7 @@ function drawPodium() {
   for (let i = P.conf.length - 1; i >= 0; i--) { const c = P.conf[i]; c.life -= dt; if (c.life <= 0 || c.y > H + 20) { P.conf.splice(i, 1); continue; } c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 260 * dt * (c.vy < 0 ? 1 : 0.15); sx.fillStyle = c.c; sx.fillRect(c.x, c.y, 6, 4); }
   if (P.conf.length > 400) P.conf.splice(0, P.conf.length - 400);
   // buttons once the show is over
-  if (u > tw + 2.5) { const bwid = Math.min(190, (W - 30) / 2); if (BN.role === 'client') write('waiting for the host...', W - 20 - bwid, H - 30, '#9aa4d8', 12, 'right'); else button(W / 2 - bwid - 5, H - 50, bwid, 38, 'PLAY AGAIN', '#2c9a50', () => startStage(stage.i), 14);
+  if (u > tw + 2.5) { const bwid = Math.min(190, (W - 30) / 2); if (BN.role === 'client') write('waiting for the host...', W - 20 - bwid, H - 30, '#9aa4d8', 12, 'right'); else button(W / 2 - bwid - 5, H - 50, bwid, 38, 'PLAY AGAIN', '#2c9a50', () => restartMatch(stage.i), 14);
     button(W / 2 + 5, H - 50, bwid, 38, BN.role ? 'LEAVE' : 'MENU', '#8a2a3a', () => { if (BN.role) bnLeave(); else { G.scene = 'title'; fighters.length = 0; G.over = null; hits = []; } }, 14); }
 }
 
@@ -2376,7 +2376,7 @@ function demoCam() {
 function drawDemoBackdrop() {
   const W = innerWidth, H = innerHeight; if (!G.demo || !fighters.length) { menuBack(); return; }
   DEMO.t += 0.016; if (DEMO.t > DEMO.next) startDemo();
-  drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); sx.restore();
+  drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); popPass(a, b, vw, vh); sx.restore();
   const g1 = sx.createLinearGradient(0, 0, 0, H); g1.addColorStop(0, 'rgba(6,8,22,0.78)'); g1.addColorStop(0.34, 'rgba(6,8,22,0.34)'); g1.addColorStop(0.7, 'rgba(6,8,22,0.34)'); g1.addColorStop(1, 'rgba(6,8,22,0.82)'); sx.fillStyle = g1; sx.fillRect(0, 0, W, H);
   const rg = sx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,0.5)'); sx.fillStyle = rg; sx.fillRect(0, 0, W, H);
 }
@@ -2627,7 +2627,7 @@ function cgbBoot() {
 function cgbSync() {
   const q = cgbSdk(); if (!q) return;
   if (!CGBS.booted && G.scene === 'title') cgbBoot();
-  const mute = cgbSetting('muteAudio') || CGBS.ad; CGBS.mute = mute; if (typeof master !== 'undefined' && master) { const want = mute || muted ? 0 : 0.8; if (master.gain.value !== want) master.gain.value = want; }
+  const mute = cgbSetting('muteAudio') || CGBS.ad; CGBS.mute = mute;
   const over = !!G.over && G.scene === 'play' && !G.tut && !G.demo;
   if (over && !CGBS.lastOver && Date.now() - CGBS.lastAd > 180000) cgbAd('midgame');
   CGBS.lastOver = over;
@@ -2666,6 +2666,534 @@ function cgbOnline() {
   if (BN.status) write(BN.status, mid, H - (small ? 62 : 78), '#ffe04a', small ? 11 : 14); if (BN.err) write(BN.err, mid, H - (small ? 62 : 78), '#ff7a6a', small ? 10 : 13);
 }
 
+// ================================================================ offline matches against computer players: CLASSIC (zombies), 1v1, 2v2, 3v3, FFA
+const OFF_MODES = ['CLASSIC', '1 V 1', '2 V 2', '3 V 3', 'FFA  (6)'];
+G.offMode = 0; try { G.offMode = Math.max(0, Math.min(4, +localStorage.getItem('dd_brawl_offmode') | 0)); } catch (e) { }
+function startOffline(i) {
+  const m = G.offMode | 0; if (!m || BN.role) { startStage(i); return; }
+  const n = [0, 2, 4, 6, 6][m], teams = m === 2 || m === 3, keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode, ranked: G.ranked, botMatch: G.botMatch, ffa: G.ffa };
+  G.zombies = 0; G.hearts = 3; G.teamMode = teams ? { assign: k => k % 2 } : null; G.ranked = 0; G.botMatch = false; G.ffa = m === 4;
+  startStage(i);
+  addBots(n - 1, k => (k + 1) % 2);
+  if (teams) { G.teams = 2; fighters.forEach((f, k) => { f.team = k % 2; }); } else { G.teams = 0; fighters.forEach(f => { f.team = undefined; }); }
+  G.hl = 1; for (const f of fighters) { f.hearts = 3; f.out = false; f.inv = 1.5; }
+  const cx = stage.spawns.reduce((a, q) => a + q[0], 0) / stage.spawns.length, cy = stage.spawns.reduce((a, q) => a + q[1], 0) / stage.spawns.length;
+  fighters.forEach((f, k) => { const an = k / n * TAU + 0.4, x = cx + Math.cos(an) * 64, y = cy + Math.sin(an) * 40; if (inside(x, y)) { f.x = x; f.y = y; } f.aim = Math.atan2(cy - f.y, cx - f.x); });
+  scaleAI();
+  G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode; G.ranked = keep.ranked; G.botMatch = keep.botMatch;
+  popText(SW / 2, 74, OFF_MODES[m].replace('  (6)', ''), '#ffffff', true);
+}
+function restartMatch(i) { if (G.offMode && !BN.role && !G.tut) startOffline(i); else startStage(i); }
+function setOffMode(v) { G.offMode = ((v % 5) + 5) % 5; try { localStorage.setItem('dd_brawl_offmode', String(G.offMode)); } catch (e) { } }
+
+// ================================================================ cleaner attacks: smooth swing trails, a crisp slash mark on every hit, weapons that look and swing differently, glow
+const slashes = [];
+const WCOL = { sword: '#bfe8ff', axe: '#ffb070', dagger: '#d8f4ff', gloves: '#ffd0a0', hammer: '#ff9ac0', spear: '#f4dca0', bow: '#c8ff9a', chicken: '#fff0a0' };
+const weapCol = id => (WDEFS[id] && WDEFS[id].col) || WCOL[id] || '#ffffff';
+const weapShape = id => (WDEFS[id] && WDEFS[id].shape) || (id === 'gloves' ? 'fist' : id === 'sword' ? 'blade' : id);
+const SHAPE_SCALE = { great: 1.3, hammer: 1.25, scythe: 1.2, axe: 1.15, spear: 1.1, staff: 1.1, dagger: 0.95, claws: 0.95 };
+function drawSwingTrail(f, hd) {
+  const sh = weapShape(hd.id), col = weapCol(hd.id), W = WDEFS[hd.id], cx = f.x, cy = f.y - 11, c = Math.cos(hd.ang), s = Math.sin(hd.ang);
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  if (hd.trail) {
+    const wide = sh === 'great' || sh === 'scythe' || sh === 'hammer' || sh === 'axe', small = sh === 'dagger' || sh === 'claws' || sh === 'fist', R = wide ? 43 : small ? 26 : 34, N = 12, a0 = hd.trail.a0, a1 = hd.ang;
+    for (let i = 0; i < N; i++) {
+      const t0 = i / N, t1 = (i + 1) / N, A0 = a0 + (a1 - a0) * t0, A1 = a0 + (a1 - a0) * t1;
+      g.globalAlpha = Math.pow(t1, 1.7) * 0.95; g.lineWidth = 1 + t1 * (wide ? 8 : small ? 3.5 : 6); g.strokeStyle = t1 > 0.78 ? '#ffffff' : col;
+      g.beginPath(); g.moveTo(Math.round(cx + Math.cos(A0) * R), Math.round(cy + Math.sin(A0) * R * 0.72)); g.lineTo(Math.round(cx + Math.cos(A1) * R), Math.round(cy + Math.sin(A1) * R * 0.72)); g.stroke();
+    }
+    if (sh === 'hammer' || sh === 'great') { g.globalAlpha = 0.5; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.ellipse(Math.round(cx), Math.round(cy), R + 5, (R + 5) * 0.72, 0, a0, a1, a1 < a0); g.stroke(); }
+  } else if (hd.attacking && (sh === 'spear' || sh === 'staff' || (W && W.thrust))) {
+    const L0 = 8, L1 = (W ? W.len : 34) + 26; for (let k = 0; k < 3; k++) { g.globalAlpha = 0.85 - k * 0.25; g.lineWidth = 4 - k * 1.3; g.strokeStyle = k ? col : '#ffffff'; g.beginPath(); g.moveTo(Math.round(hd.x - c * (L0 + k * 6)), Math.round(hd.y - s * (L0 + k * 6))); g.lineTo(Math.round(hd.x + c * L1), Math.round(hd.y + s * L1)); g.stroke(); }
+  } else if (hd.attacking && (sh === 'whip')) {
+    g.globalAlpha = 0.8; g.lineWidth = 2; g.strokeStyle = col; g.beginPath(); for (let i = 0; i <= 12; i++) { const d = 8 + i * 5, w = Math.sin(T * 30 + i) * 3 * i / 12; const X = Math.round(hd.x + c * d - s * w), Y = Math.round(hd.y + s * d + c * w); i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke();
+  } else if (hd.attacking && (sh === 'fist' || sh === 'claws' || sh === 'dagger') ) {
+    for (let k = -1; k <= 1; k++) { g.globalAlpha = 0.7; g.lineWidth = 2; g.strokeStyle = k ? col : '#ffffff'; g.beginPath(); g.moveTo(Math.round(hd.x - c * 4 - s * k * 6), Math.round(hd.y - s * 4 + c * k * 6)); g.lineTo(Math.round(hd.x + c * (30 + (hd.ext || 0)) - s * k * 6), Math.round(hd.y + s * (30 + (hd.ext || 0)) + c * k * 6)); g.stroke(); }
+  }
+  g.restore(); g.globalAlpha = 1;
+}
+// every hit leaves a crisp crossed slash + ring in the weapon's colour
+const _hurtFeel = hurt;
+hurt = function (o, from, ...a) {
+  const p0 = o.pct; _hurtFeel(o, from, ...a); if (!(o.pct > p0)) return;
+  const ang = a[2] || 0, strong = !!a[3], col = from && from.main ? weapCol(from.main) : '#ffffff', mine = o === fighters[0] || from === fighters[0];
+  if (slashes.length < 14) slashes.push({ x: o.x, y: o.y - 10, ang, col, life: strong ? 0.2 : 0.14, max: strong ? 0.2 : 0.14, len: strong ? 26 : 17 });
+  if (mine || strong) ring(o.x, o.y - 6, col, strong ? 30 : 20, 0.24, 0.7);
+  if (o === fighters[0] && touch) buzz(strong ? 40 : 18);
+};
+const _drawFxFeel = drawFx;
+drawFx = function (under) {
+  _drawFxFeel(under); if (under) return;
+  for (let i = slashes.length - 1; i >= 0; i--) {
+    const q = slashes[i]; q.life -= 1 / 60; if (q.life <= 0) { slashes.splice(i, 1); continue; } const u = 1 - q.life / q.max, L = q.len * (0.6 + 0.6 * Math.sin(Math.min(1, u * 1.6) * Math.PI / 2));
+    g.save(); g.lineCap = 'round'; g.globalAlpha = 1 - u * u;
+    for (const o of [0.55, -0.55]) { const a = q.ang + Math.PI / 2 + o, dx = Math.cos(a) * L, dy = Math.sin(a) * L * 0.8; g.strokeStyle = q.col; g.lineWidth = 4 * (1 - u) + 1; g.beginPath(); g.moveTo(Math.round(q.x - dx), Math.round(q.y - dy)); g.lineTo(Math.round(q.x + dx), Math.round(q.y + dy)); g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = 2 * (1 - u) + 0.5; g.stroke(); }
+    g.restore();
+  }
+  g.globalAlpha = 1;
+};
+// a soft glow on the weapon in its element colour, and bigger heavy weapons
+const _dpwFeel = drawProcWeapon;
+drawProcWeapon = function (W, hd) {
+  const k = SHAPE_SCALE[W.shape] || 1, tipx = hd.x + Math.cos(hd.ang) * W.len * 0.8, tipy = hd.y + Math.sin(hd.ang) * W.len * 0.8;
+  g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = (hd.attacking ? 0.55 : 0.28) + 0.1 * Math.sin(T * 6); blob(g, Math.round(tipx), Math.round(tipy), 8 + (hd.attacking ? 4 : 0), 7 + (hd.attacking ? 3 : 0), W.col); g.restore();
+  if (k !== 1) { g.save(); g.translate(hd.x, hd.y); g.scale(k, k); g.translate(-hd.x, -hd.y); _dpwFeel(W, hd); g.restore(); } else _dpwFeel(W, hd);
+};
+// brighter, more colourful picture on every screen: two cheap extra passes (colour punch + a little glow); switched off by itself on a slow device
+const POP = { on: true, last: 0, avg: 16, slow: 0 };
+function popPass(a, b, vw, vh) {
+  const now = performance.now(), dt = POP.last ? now - POP.last : 16; POP.last = now;
+  if (dt < 250) { POP.avg += (dt - POP.avg) * 0.05; POP.slow = POP.avg > 36 ? POP.slow + 1 : 0; if (POP.slow > 240) POP.on = false; }
+  if (!POP.on) return;
+  const W_ = screenCv.width, H_ = screenCv.height; sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.imageSmoothingEnabled = false;
+  sx.globalCompositeOperation = 'overlay'; sx.globalAlpha = 0.42; sx.drawImage(buf, a, b, vw, vh, 0, 0, W_, H_);
+  sx.globalCompositeOperation = 'lighter'; sx.globalAlpha = 0.06; sx.drawImage(buf, a, b, vw, vh, 0, 0, W_, H_);
+  sx.restore();
+}
+
+// ================================================================ 12 languages + the settings screen (volume, vibration, controls, language)
+const LANGS = [['en', 'English'], ['zh', '\u4e2d\u6587'], ['hi', '\u0939\u093f\u0928\u094d\u0926\u0940'], ['es', 'Espa\u00f1ol'], ['fr', 'Fran\u00e7ais'], ['ar', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629'], ['bn', '\u09ac\u09be\u0982\u09b2\u09be'], ['pt', 'Portugu\u00eas'], ['ru', '\u0420\u0443\u0441\u0441\u043a\u0438\u0439'], ['ur', '\u0627\u0631\u062f\u0648'], ['id', 'Bahasa Indonesia'], ['de', 'Deutsch']];
+const TR_ROWS = [];      // each row: [english, zh, hi, es, fr, ar, bn, pt, ru, ur, id, de]
+let LANG = 'en', LANG_NEW = true;
+try { const l = localStorage.getItem('dd_brawl_lang'); if (l && LANGS.some(q => q[0] === l)) { LANG = l; LANG_NEW = false; } } catch (e) { }
+if (typeof CGB !== 'undefined' && CGB && LANG_NEW) { try { const l = String(navigator.language || 'en').slice(0, 2); LANG = LANGS.some(q => q[0] === l) ? l : 'en'; } catch (e) { } LANG_NEW = false; }
+let TRM = null, TRSUF = [], TRPRE = []; const TRC = new Map();
+function trBuild() { TRM = new Map(); TRSUF = []; TRPRE = []; const li = LANGS.findIndex(q => q[0] === LANG); if (li > 0) for (const r of TR_ROWS) if (r[li]) { TRM.set(r[0], r[li]); if (r[0][0] === ' ') TRSUF.push(r[0]); else if (r[0].length > 4 && r[0][r[0].length - 1] === ' ') TRPRE.push(r[0]); } TRC.clear(); }
+function trCalc(t) {
+  if (TRM.has(t)) return TRM.get(t);
+  const core = t.trim(); if (core !== t && core && TRM.has(core)) return t.slice(0, t.indexOf(core)) + TRM.get(core) + t.slice(t.indexOf(core) + core.length);
+  const nums = t.match(/\d+/g); if (nums) { const k = t.replace(/\d+/g, '#'); if (TRM.has(k)) { let i = 0; return TRM.get(k).replace(/#/g, () => nums[i++] || '#'); } }
+  for (const k of TRSUF) if (t.length > k.length && t.endsWith(k)) return t.slice(0, t.length - k.length) + TRM.get(k);
+  for (const k of TRPRE) if (t.length > k.length && t.startsWith(k)) return TRM.get(k) + t.slice(k.length);
+  for (const sep of [': ', '  -  ', ' - ', '   ']) { const i = t.indexOf(sep); if (i > 0 && i < t.length - sep.length) { const a = trCalc(t.slice(0, i)), b = trCalc(t.slice(i + sep.length)); if (a !== t.slice(0, i) || b !== t.slice(i + sep.length)) return a + sep + b; } }
+  return t;
+}
+function tr(t) { if (LANG === 'en' || typeof t !== 'string' || !t) return t; if (!TRM) trBuild(); let r = TRC.get(t); if (r === undefined) { r = trCalc(t); if (TRC.size > 4000) TRC.clear(); TRC.set(t, r); } return r; }
+function setLang(l) { LANG = l; LANG_NEW = false; try { localStorage.setItem('dd_brawl_lang', l); } catch (e) { } TRM = null; TRC.clear(); }
+const RTL = () => LANG === 'ar' || LANG === 'ur';
+// fit translated text into the space the English text had
+function trFit(en, out, size) { if (out === en) return size; const w0 = sx.measureText(en).width, w1 = sx.measureText(out).width; return w1 > w0 * 1.08 && w0 > 0 ? Math.max(9, size * (w0 * 1.08) / w1) : size; }
+
+// ---------------------------------------------------------------- settings
+const SET = { vol: 80, vib: true, lefty: false, tsz: 1, binds: {} };
+const ACTIONS = [['up', 'MOVE UP', 'KeyW'], ['down', 'MOVE DOWN', 'KeyS'], ['left', 'MOVE LEFT', 'KeyA'], ['right', 'MOVE RIGHT', 'KeyD'], ['roll', 'ROLL', 'Space'], ['atk', 'WEAPON', 'KeyJ'], ['spear', 'SECOND WEAPON', 'KeyF'], ['hook', 'GRAPPLE', 'KeyE'], ['item', 'USE ITEM', 'KeyQ'], ['special', 'SPECIAL', 'KeyZ'], ['taunt', 'TAUNT', 'KeyT'], ['replay', 'REPLAY', 'KeyV']];
+try { const s = JSON.parse(localStorage.getItem('dd_brawl_set') || '{}'); if (typeof s.vol === 'number') SET.vol = Math.max(0, Math.min(100, s.vol)); if (s.vib === false) SET.vib = false; if (s.lefty) SET.lefty = true; if ([0.85, 1, 1.2].includes(s.tsz)) SET.tsz = s.tsz; if (s.binds && typeof s.binds === 'object') for (const [id, , def] of ACTIONS) if (typeof s.binds[id] === 'string' && /^[A-Za-z0-9]{1,16}$/.test(s.binds[id])) SET.binds[id] = s.binds[id]; } catch (e) { }
+const saveSet = () => { try { localStorage.setItem('dd_brawl_set', JSON.stringify(SET)); } catch (e) { } };
+let KREV = {}, KOFF = {};
+function keyRebuild() { KREV = {}; KOFF = {}; const moved = []; for (const [id, , def] of ACTIONS) { const b = SET.binds[id]; if (b && b !== def) { KREV[b] = def; moved.push(def); } } for (const d of moved) if (!KREV[d]) KOFF[d] = 1; }
+keyRebuild();
+const canonKey = c => KREV[c] || (KOFF[c] ? 'Unbound' : c);
+const keyName = c => c === 'Space' ? 'SPACE' : c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5) : c.replace('Arrow', '').replace('Left', 'L-').replace('Right', 'R-').toUpperCase();
+const SETUI = { tab: 0, from: 'title', rebind: null, sub: 0 };
+function openSettings(from) { SETUI.from = from || 'title'; SETUI.rebind = null; SETUI.sub = touch ? 1 : 0; G.scene = 'settings'; hits = []; }
+function closeSettings() { saveSet(); SETUI.rebind = null; G.scene = SETUI.from === 'play' ? 'play' : 'title'; hits = []; }
+function settingsTick() { if (typeof master !== 'undefined' && master) { const want = (muted || (typeof CGBS !== 'undefined' && CGBS.mute) || (typeof CGBS !== 'undefined' && CGBS.ad)) ? 0 : 0.8 * SET.vol / 100; if (Math.abs(master.gain.value - want) > 0.002) master.gain.value = want; } }
+function buzz(ms) { try { if (SET.vib && navigator.vibrate) navigator.vibrate(ms); } catch (e) { } }
+function settingsScreen() {
+  const W = innerWidth, H = innerHeight, small = W < 620 || H < 430, mid = W / 2; menuBack(); hits = [];
+  write('SETTINGS', mid, small ? 20 : 30, '#ffe04a', small ? 20 : 28);
+  const tabs = ['SOUND', 'CONTROLS', 'LANGUAGE'], tw = Math.min(150, (W - 30) / 3 - 6), ty = small ? 40 : 56;
+  tabs.forEach((t, i) => button(mid - (tw * 3 + 12) / 2 + i * (tw + 6), ty, tw, small ? 28 : 34, t, SETUI.tab === i ? '#2c9a50' : '#3a3f58', () => { SETUI.tab = i; SETUI.rebind = null; if (i === 2) { G.scene = 'lang'; LANGUI.from = 'settings'; hits = []; } }, small ? 11 : 13));
+  const bw = Math.min(420, W - 24), bx = mid - bw / 2, y0 = ty + (small ? 42 : 56), rh = small ? 34 : 42, gap = small ? 8 : 12; box(bx, y0 - 6, bw, H - y0 - (small ? 46 : 60), '#1a2038');
+  if (SETUI.tab === 0) {
+    write('VOLUME', bx + 14, y0 + rh / 2, '#c9d0ff', small ? 12 : 14, 'left'); const sx0 = bx + bw * 0.34, sw = bw * 0.5;
+    button(sx0 - 42, y0, 34, rh, '-', '#3a3f58', () => { SET.vol = Math.max(0, SET.vol - 10); saveSet(); tone(660, 660, 0.08, 0.2, 'square'); }, 18); sx.fillStyle = OUT; sx.fillRect(sx0, y0 + rh / 2 - 7, sw, 14); sx.fillStyle = '#10142a'; sx.fillRect(sx0 + 1, y0 + rh / 2 - 6, sw - 2, 12); sx.fillStyle = '#ffe04a'; sx.fillRect(sx0 + 1, y0 + rh / 2 - 6, (sw - 2) * SET.vol / 100, 12);
+    button(sx0 + sw + 8, y0, 34, rh, '+', '#3a3f58', () => { SET.vol = Math.min(100, SET.vol + 10); saveSet(); tone(660, 660, 0.08, 0.2, 'square'); }, 18); write(SET.vol + '%', sx0 + sw / 2, y0 + rh / 2, '#ffffff', 11);
+    button(bx + 14, y0 + rh + gap, bw - 28, rh, 'SOUND: ' + (muted ? 'OFF' : 'ON'), muted ? '#8a2a3a' : '#2c9a50', () => { muted = !muted; }, small ? 12 : 14);
+    button(bx + 14, y0 + 2 * (rh + gap), bw - 28, rh, 'VIBRATION: ' + (SET.vib ? 'ON' : 'OFF'), SET.vib ? '#2c9a50' : '#8a2a3a', () => { SET.vib = !SET.vib; saveSet(); buzz(60); }, small ? 12 : 14);
+    write(typeof navigator !== 'undefined' && navigator.vibrate ? 'Vibration works on most Android phones.' : 'This device has no vibration.', mid, y0 + 3 * (rh + gap) + 8, '#9aa4d8', small ? 9 : 10);
+  } else if (SETUI.tab === 1) {
+    button(bx + 14, y0, (bw - 36) / 2, small ? 28 : 32, 'KEYBOARD', SETUI.sub === 0 ? '#2c9a50' : '#3a3f58', () => { SETUI.sub = 0; SETUI.rebind = null; }, small ? 11 : 12); button(bx + 22 + (bw - 36) / 2, y0, (bw - 36) / 2, small ? 28 : 32, 'PHONE / TOUCH', SETUI.sub === 1 ? '#2c9a50' : '#3a3f58', () => { SETUI.sub = 1; SETUI.rebind = null; }, small ? 11 : 12);
+    const y1 = y0 + (small ? 38 : 46);
+    if (SETUI.sub === 0) {
+      const cols = bw > 380 ? 2 : 1, cw = (bw - 28 - (cols - 1) * 8) / cols, ah = small ? 24 : 30, n = ACTIONS.length, per = Math.ceil(n / cols);
+      ACTIONS.forEach(([id, name, def], i) => { const c = Math.floor(i / per), r = i % per, x = bx + 14 + c * (cw + 8), y = y1 + r * (ah + 4), key = SETUI.rebind === id ? 'PRESS A KEY...' : keyName(SET.binds[id] || def); button(x, y, cw, ah, tr(name) + ':  ' + key, SETUI.rebind === id ? '#c8802a' : '#3a3f58', () => { SETUI.rebind = SETUI.rebind === id ? null : id; }, small ? 9 : 11); });
+      button(bx + bw / 2 - 70, H - (small ? 46 : 60) - (small ? 30 : 38) - 2 + (small ? 0 : -6), 140, small ? 26 : 30, 'RESET KEYS', '#8a2a3a', () => { SET.binds = {}; keyRebuild(); saveSet(); SETUI.rebind = null; }, 10);
+    } else {
+      button(bx + 14, y1, bw - 28, rh, 'LEFT-HANDED: ' + (SET.lefty ? 'ON' : 'OFF'), SET.lefty ? '#2c9a50' : '#3a3f58', () => { SET.lefty = !SET.lefty; saveSet(); }, small ? 12 : 14);
+      const sz = [[0.85, 'SMALL'], [1, 'MEDIUM'], [1.2, 'LARGE']]; write('BUTTON SIZE', bx + bw / 2, y1 + rh + gap + 6, '#c9d0ff', small ? 11 : 13);
+      sz.forEach(([v, n], i) => button(bx + 14 + i * ((bw - 28) / 3), y1 + rh + gap + 18, (bw - 28) / 3 - 6, rh, n, SET.tsz === v ? '#2c9a50' : '#3a3f58', () => { SET.tsz = v; saveSet(); }, small ? 11 : 13));
+      write('Move: drag the side of the screen. Buttons: HIT, ROLL, HOOK, SPECIAL...', mid, y1 + 2 * rh + gap * 2 + 40, '#9aa4d8', small ? 9 : 10);
+    }
+  }
+  button(mid - 70, H - (small ? 40 : 52), 140, small ? 32 : 40, '< BACK', '#3a3f58', () => closeSettings(), small ? 12 : 14);
+}
+// ---------------------------------------------------------------- language picker (first start + from settings)
+const LANGUI = { from: 'title' };
+function langScreen() {
+  const W = innerWidth, H = innerHeight, small = W < 620 || H < 430, mid = W / 2; menuBack(); hits = [];
+  write('LANGUAGE', mid, small ? 20 : 32, '#ffe04a', small ? 20 : 28); write('Choose your language', mid, small ? 40 : 62, '#c9d0ff', small ? 11 : 14);
+  const cols = W >= 520 ? 3 : 2, rows = Math.ceil(LANGS.length / cols), gw = Math.min(190, (W - 24 - (cols - 1) * 8) / cols), gh = Math.max(26, Math.min(48, (H - (small ? 64 : 96) - (small ? 52 : 70) - (rows - 1) * 8) / rows)), x0 = mid - (cols * gw + (cols - 1) * 8) / 2, y0 = small ? 54 : 84;
+  LANGS.forEach(([code, name], i) => { const x = x0 + (i % cols) * (gw + 8), y = y0 + Math.floor(i / cols) * (gh + 8); button(x, y, gw, gh, name, code === LANG ? '#2c9a50' : '#3a3f58', () => { setLang(code); if (LANGUI.from === 'first') { G.scene = 'title'; } hits = []; }, small ? 13 : 16); });
+  if (LANGUI.from !== 'first') button(mid - 70, H - (small ? 44 : 56), 140, small ? 32 : 40, '< BACK', '#3a3f58', () => { G.scene = 'settings'; SETUI.tab = 0; hits = []; }, small ? 12 : 14);
+}
+
+// translations part 1: menus and buttons. [en, zh, hi, es, fr, ar, bn, pt, ru, ur, id, de]
+TR_ROWS.push(
+['PLAY','开始','खेलें','JUGAR','JOUER','العب','খেলুন','JOGAR','ИГРАТЬ','کھیلیں','MAIN','SPIELEN'],
+['BACK','返回','वापस','ATRÁS','RETOUR','رجوع','পিছনে','VOLTAR','НАЗАД','واپس','KEMBALI','ZURÜCK'],
+['< BACK','< 返回','< वापस','< ATRÁS','< RETOUR','< رجوع','< পিছনে','< VOLTAR','< НАЗАД','< واپس','< KEMBALI','< ZURÜCK'],
+['SETTINGS','设置','सेटिंग्स','AJUSTES','RÉGLAGES','الإعدادات','সেটিংস','AJUSTES','НАСТРОЙКИ','سیٹنگز','PENGATURAN','EINSTELLUNGEN'],
+['SOUND','声音','आवाज़','SONIDO','SON','الصوت','শব্দ','SOM','ЗВУК','آواز','SUARA','TON'],
+['CONTROLS','操作','नियंत्रण','CONTROLES','COMMANDES','التحكم','নিয়ন্ত্রণ','CONTROLES','УПРАВЛЕНИЕ','کنٹرولز','KONTROL','STEUERUNG'],
+['LANGUAGE','语言','भाषा','IDIOMA','LANGUE','اللغة','ভাষা','IDIOMA','ЯЗЫК','زبان','BAHASA','SPRACHE'],
+['Choose your language','选择语言','अपनी भाषा चुनें','Elige tu idioma','Choisis ta langue','اختر لغتك','আপনার ভাষা বেছে নিন','Escolha seu idioma','Выберите язык','اپنی زبان چنیں','Pilih bahasa','Wähle deine Sprache'],
+['VOLUME','音量','वॉल्यूम','VOLUMEN','VOLUME','مستوى الصوت','ভলিউম','VOLUME','ГРОМКОСТЬ','آواز کی سطح','VOLUME','LAUTSTÄRKE'],
+['VIBRATION','震动','कंपन','VIBRACIÓN','VIBRATION','الاهتزاز','কম্পন','VIBRAÇÃO','ВИБРАЦИЯ','وائبریشن','GETAR','VIBRATION'],
+['ON','开','चालू','SÍ','OUI','تشغيل','চালু','LIGADO','ВКЛ','آن','HIDUP','AN'],
+['OFF','关','बंद','NO','NON','إيقاف','বন্ধ','DESLIG.','ВЫКЛ','آف','MATI','AUS'],
+['Vibration works on most Android phones.','大多数安卓手机支持震动。','ज़्यादातर Android फ़ोन पर कंपन चलता है।','La vibración funciona en casi todos los Android.','La vibration marche sur la plupart des Android.','يعمل الاهتزاز على معظم هواتف أندرويد.','বেশিরভাগ Android ফোনে কম্পন কাজ করে।','A vibração funciona na maioria dos Android.','Вибрация работает на большинстве Android.','وائبریشن زیادہ تر اینڈرائیڈ فون پر چلتی ہے۔','Getar bekerja di kebanyakan ponsel Android.','Vibration geht auf den meisten Android-Handys.'],
+['This device has no vibration.','此设备不支持震动。','इस डिवाइस में कंपन नहीं है।','Este dispositivo no vibra.','Cet appareil ne vibre pas.','هذا الجهاز لا يهتز.','এই ডিভাইসে কম্পন নেই।','Este aparelho não vibra.','Это устройство не вибрирует.','اس ڈیوائس میں وائبریشن نہیں ہے۔','Perangkat ini tidak bergetar.','Dieses Gerät vibriert nicht.'],
+['LEFT-HANDED','左手模式','बाएँ हाथ','ZURDO','GAUCHER','أعسر','বাঁ-হাতি','CANHOTO','ЛЕВША','بائیں ہاتھ','KIDAL','LINKSHÄNDER'],
+['BUTTON SIZE','按钮大小','बटन का आकार','TAMAÑO DE BOTONES','TAILLE DES BOUTONS','حجم الأزرار','বোতামের আকার','TAMANHO DOS BOTÕES','РАЗМЕР КНОПОК','بٹن کا سائز','UKURAN TOMBOL','TASTENGRÖSSE'],
+['SMALL','小','छोटा','PEQUEÑO','PETIT','صغير','ছোট','PEQUENO','МАЛЫЙ','چھوٹا','KECIL','KLEIN'],
+['MEDIUM','中','मध्यम','MEDIO','MOYEN','متوسط','মাঝারি','MÉDIO','СРЕДНИЙ','درمیانہ','SEDANG','MITTEL'],
+['LARGE','大','बड़ा','GRANDE','GRAND','كبير','বড়','GRANDE','БОЛЬШОЙ','بڑا','BESAR','GROSS'],
+['KEYBOARD','键盘','कीबोर्ड','TECLADO','CLAVIER','لوحة المفاتيح','কীবোর্ড','TECLADO','КЛАВИАТУРА','کی بورڈ','KEYBOARD','TASTATUR'],
+['PHONE / TOUCH','手机 / 触屏','फ़ोन / टच','MÓVIL / TÁCTIL','MOBILE / TACTILE','هاتف / لمس','ফোন / টাচ','CELULAR / TOQUE','ТЕЛЕФОН / СЕНСОР','فون / ٹچ','PONSEL / SENTUH','HANDY / TOUCH'],
+['RESET KEYS','重置按键','कुंजियाँ रीसेट','RESTABLECER','RÉINITIALISER','إعادة الضبط','রিসেট','REDEFINIR','СБРОС','ری سیٹ','ATUR ULANG','ZURÜCKSETZEN'],
+['PRESS A KEY...','请按一个键…','कोई कुंजी दबाएँ…','PULSA UNA TECLA…','APPUIE SUR UNE TOUCHE…','اضغط على زر…','একটি কী চাপুন…','APERTE UMA TECLA…','НАЖМИТЕ КЛАВИШУ…','کوئی کی دبائیں…','TEKAN TOMBOL…','TASTE DRÜCKEN…'],
+['MOVE UP','向上','ऊपर','ARRIBA','HAUT','أعلى','উপরে','CIMA','ВВЕРХ','اوپر','ATAS','HOCH'],
+['MOVE DOWN','向下','नीचे','ABAJO','BAS','أسفل','নিচে','BAIXO','ВНИЗ','نیچے','BAWAH','RUNTER'],
+['MOVE LEFT','向左','बाएँ','IZQUIERDA','GAUCHE','يسار','বামে','ESQUERDA','ВЛЕВО','بائیں','KIRI','LINKS'],
+['MOVE RIGHT','向右','दाएँ','DERECHA','DROITE','يمين','ডানে','DIREITA','ВПРАВО','دائیں','KANAN','RECHTS'],
+['ROLL','翻滚','लुढ़कना','RODAR','ROULADE','تدحرج','গড়ান','ROLAR','ПЕРЕКАТ','لڑھکنا','GULING','ROLLE'],
+['WEAPON','武器','हथियार','ARMA','ARME','السلاح','অস্ত্র','ARMA','ОРУЖИЕ','ہتھیار','SENJATA','WAFFE'],
+['SECOND WEAPON','副武器','दूसरा हथियार','2.ª ARMA','2e ARME','السلاح الثاني','দ্বিতীয় অস্ত্র','2ª ARMA','2-Е ОРУЖИЕ','دوسرا ہتھیار','SENJATA 2','2. WAFFE'],
+['USE ITEM','用道具','आइटम','USAR OBJETO','UTILISER','استخدم','আইটেম','USAR ITEM','ПРЕДМЕТ','آئٹم','PAKAI ITEM','ITEM'],
+['GRAPPLE','钩索','हुक','GARFIO','GRAPPIN','خطّاف','হুক','GANCHO','КРЮК','ہُک','KAIT','ENTERHAKEN'],
+['SPECIAL','必杀','विशेष','ESPECIAL','SPÉCIAL','خاص','বিশেষ','ESPECIAL','УМЕНИЕ','خاص','KHUSUS','SPEZIAL'],
+['TAUNT','嘲讽','चिढ़ाओ','BURLA','PROVOC.','سخرية','টিটকারি','PROVOCAR','ДРАЗНИТЬ','چڑانا','EJEK','SPOTTEN'],
+['REPLAY','回放','रीप्ले','REPETICIÓN','RALENTI','إعادة','রিপ্লে','REPLAY','ПОВТОР','ری پلے','ULANG','REPLAY'],
+['Move: drag the side of the screen. Buttons: HIT, ROLL, HOOK, SPECIAL...','移动：拖动屏幕一侧。按钮：攻击、翻滚、钩索、必杀…','चलने के लिए स्क्रीन के किनारे को खींचें। बटन: वार, लुढ़कना, हुक, विशेष…','Mover: arrastra un lado de la pantalla. Botones: GOLPE, RODAR, GARFIO, ESPECIAL…','Bouger : glisse sur le côté de l’écran. Boutons : COUP, ROULADE, GRAPPIN, SPÉCIAL…','للتحرك: اسحب جانب الشاشة. الأزرار: ضرب، تدحرج، خطّاف، خاص…','চলতে স্ক্রিনের পাশে টানুন। বোতাম: আঘাত, গড়ান, হুক, বিশেষ…','Mover: arraste o lado da tela. Botões: GOLPE, ROLAR, GANCHO, ESPECIAL…','Движение: тяните сбоку экрана. Кнопки: УДАР, ПЕРЕКАТ, КРЮК, УМЕНИЕ…','حرکت: اسکرین کا کنارہ کھینچیں۔ بٹن: وار، لڑھکنا، ہُک، خاص…','Gerak: geser sisi layar. Tombol: PUKUL, GULING, KAIT, KHUSUS…','Bewegen: Seite des Bildschirms ziehen. Tasten: SCHLAG, ROLLE, HAKEN, SPEZIAL…'],
+['KNOCK YOUR FRIENDS OFF THE EDGE','把你的朋友打下擂台','अपने दोस्तों को किनारे से गिराओ','¡TIRA A TUS AMIGOS DEL BORDE!','ENVOIE TES AMIS DANS LE VIDE','اسقط أصدقاءك من الحافة','বন্ধুদের কিনারা থেকে ফেলে দাও','DERRUBE SEUS AMIGOS DA BORDA','СБРОСЬ ДРУЗЕЙ С КРАЯ','اپنے دوستوں کو کنارے سے گراؤ','JATUHKAN TEMANMU DARI TEPI','HAU DEINE FREUNDE VOM RAND'],
+['HOW TO PLAY','玩法','कैसे खेलें','CÓMO JUGAR','COMMENT JOUER','كيف تلعب','কীভাবে খেলবেন','COMO JOGAR','КАК ИГРАТЬ','کیسے کھیلیں','CARA MAIN','SO SPIELT MAN'],
+['SIGN IN','登录','साइन इन','ENTRAR','CONNEXION','تسجيل الدخول','সাইন ইন','ENTRAR','ВОЙТИ','سائن اِن','MASUK','ANMELDEN'],
+['SIGN OUT','退出登录','साइन आउट','SALIR','DÉCONNEXION','تسجيل الخروج','সাইন আউট','SAIR','ВЫЙТИ','سائن آؤٹ','KELUAR','ABMELDEN'],
+['FRIENDS','好友','दोस्त','AMIGOS','AMIS','الأصدقاء','বন্ধু','AMIGOS','ДРУЗЬЯ','دوست','TEMAN','FREUNDE'],
+['PLAY ONLINE','联网对战','ऑनलाइन खेलें','JUGAR EN LÍNEA','JOUER EN LIGNE','العب عبر الإنترنت','অনলাইনে খেলুন','JOGAR ONLINE','ИГРАТЬ ОНЛАЙН','آن لائن کھیلیں','MAIN ONLINE','ONLINE SPIELEN'],
+['INSTALL APP','安装应用','ऐप इंस्टॉल करें','INSTALAR APP','INSTALLER','تثبيت التطبيق','অ্যাপ ইনস্টল','INSTALAR APP','УСТАНОВИТЬ','ایپ انسٹال کریں','PASANG APP','APP INSTALLIEREN'],
+['MODE','模式','मोड','MODO','MODE','الوضع','মোড','MODO','РЕЖИМ','موڈ','MODE','MODUS'],
+['CLASSIC','经典','क्लासिक','CLÁSICO','CLASSIQUE','كلاسيكي','ক্লাসিক','CLÁSSICO','КЛАССИКА','کلاسک','KLASIK','KLASSISCH'],
+['FFA','混战','सबके लिए','TODOS CONTRA TODOS','CHACUN POUR SOI','الكل ضد الكل','সবাই সবার বিপক্ষে','TODOS CONTRA TODOS','КАЖДЫЙ САМ ЗА СЕБЯ','سب کے خلاف سب','SEMUA LAWAN SEMUA','JEDER GEGEN JEDEN'],
+['FREE FOR ALL','混战','सबके लिए','TODOS CONTRA TODOS','CHACUN POUR SOI','الكل ضد الكل','সবাই সবার বিপক্ষে','TODOS CONTRA TODOS','КАЖДЫЙ САМ ЗА СЕБЯ','سب کے خلاف سب','SEMUA LAWAN SEMUA','JEDER GEGEN JEDEN'],
+['PICK AN ARENA','选择擂台','अखाड़ा चुनें','ELIGE UNA ARENA','CHOISIS UNE ARÈNE','اختر ساحة','অ্যারেনা বাছুন','ESCOLHA UMA ARENA','ВЫБЕРИ АРЕНУ','اکھاڑا چنیں','PILIH ARENA','ARENA WÄHLEN'],
+['PICK ANOTHER ARENA','换个擂台','दूसरा अखाड़ा','OTRA ARENA','AUTRE ARÈNE','ساحة أخرى','অন্য অ্যারেনা','OUTRA ARENA','ДРУГАЯ АРЕНА','دوسرا اکھاڑا','ARENA LAIN','ANDERE ARENA'],
+['LEVEL','难度','स्तर','NIVEL','NIVEAU','المستوى','লেভেল','NÍVEL','УРОВЕНЬ','لیول','LEVEL','STUFE'],
+['EASY','简单','आसान','FÁCIL','FACILE','سهل','সহজ','FÁCIL','ЛЁГКО','آسان','MUDAH','LEICHT'],
+['HARD','困难','कठिन','DIFÍCIL','DIFFICILE','صعب','কঠিন','DIFÍCIL','СЛОЖНО','مشکل','SULIT','SCHWER'],
+['RANDOM','随机','यादृच्छिक','AL AZAR','HASARD','عشوائي','র‍্যান্ডম','ALEATÓRIO','СЛУЧАЙНО','بے ترتیب','ACAK','ZUFALL'],
+['PAGE # / #','第 # / # 页','पृष्ठ # / #','PÁGINA # / #','PAGE # / #','صفحة # / #','পৃষ্ঠা # / #','PÁGINA # / #','СТР. # / #','صفحہ # / #','HALAMAN # / #','SEITE # / #'],
+['PICK YOUR FIGHTER','选择你的战士','अपना लड़ाका चुनें','ELIGE TU LUCHADOR','CHOISIS TON COMBATTANT','اختر مقاتلك','যোদ্ধা বাছুন','ESCOLHA SEU LUTADOR','ВЫБЕРИ БОЙЦА','اپنا جنگجو چنیں','PILIH PETARUNG','KÄMPFER WÄHLEN'],
+['FIGHTER','战士','लड़ाका','LUCHADOR','COMBATTANT','المقاتل','যোদ্ধা','LUTADOR','БОЕЦ','جنگجو','PETARUNG','KÄMPFER'],
+['CHANGE FIGHTER','换战士','लड़ाका बदलें','CAMBIAR','CHANGER','غيّر المقاتل','যোদ্ধা বদলান','TROCAR','СМЕНИТЬ БОЙЦА','جنگجو بدلیں','GANTI','WECHSELN'],
+['SPEED','速度','गति','VELOCIDAD','VITESSE','السرعة','গতি','VELOCIDADE','СКОРОСТЬ','رفتار','KECEPATAN','TEMPO'],
+['WEIGHT','重量','वज़न','PESO','POIDS','الوزن','ওজন','PESO','ВЕС','وزن','BERAT','GEWICHT'],
+['POWER','力量','शक्ति','FUERZA','FORCE','القوة','শক্তি','FORÇA','СИЛА','طاقت','KEKUATAN','KRAFT'],
+['LOCKED','未解锁','बंद','BLOQUEADO','VERROUILLÉ','مقفل','তালাবদ্ধ','BLOQUEADO','ЗАКРЫТО','مقفل','TERKUNCI','GESPERRT'],
+['START','开始','शुरू','EMPEZAR','DÉMARRER','ابدأ','শুরু','INICIAR','СТАРТ','شروع','MULAI','START'],
+['JOIN','加入','जुड़ें','UNIRSE','REJOINDRE','انضم','যোগ দিন','ENTRAR','ВОЙТИ','شامل ہوں','GABUNG','BEITRETEN'],
+['PAUSED','已暂停','रुका हुआ','PAUSA','PAUSE','متوقف','বিরতি','PAUSADO','ПАУЗА','رکا ہوا','JEDA','PAUSIERT'],
+['KEEP PLAYING','继续','खेलते रहें','SEGUIR','CONTINUER','تابع اللعب','খেলা চালান','CONTINUAR','ПРОДОЛЖИТЬ','کھیلتے رہیں','LANJUT','WEITER'],
+['RESTART','重来','फिर शुरू','REINICIAR','RECOMMENCER','إعادة','আবার শুরু','REINICIAR','ЗАНОВО','دوبارہ','ULANGI','NEUSTART'],
+['LEAVE ROOM','离开房间','रूम छोड़ें','SALIR DE LA SALA','QUITTER','غادر الغرفة','রুম ছাড়ুন','SAIR DA SALA','ВЫЙТИ','کمرہ چھوڑیں','KELUAR RUANG','RAUM VERLASSEN'],
+['LEAVE','离开','छोड़ें','SALIR','QUITTER','غادر','ছাড়ুন','SAIR','ВЫЙТИ','چھوڑیں','KELUAR','VERLASSEN'],
+['MAIN MENU','主菜单','मुख्य मेनू','MENÚ','MENU','القائمة','মূল মেনু','MENU','МЕНЮ','مین مینو','MENU UTAMA','HAUPTMENÜ'],
+['MENU','菜单','मेनू','MENÚ','MENU','القائمة','মেনু','MENU','МЕНЮ','مینو','MENU','MENÜ'],
+['PLAY AGAIN','再玩一次','फिर खेलें','OTRA VEZ','REJOUER','العب مجددًا','আবার খেলুন','JOGAR DE NOVO','ЕЩЁ РАЗ','دوبارہ کھیلیں','MAIN LAGI','NOCHMAL'],
+['TRY AGAIN','再试一次','फिर कोशिश करें','REINTENTAR','RÉESSAYER','حاول مجددًا','আবার চেষ্টা','TENTAR DE NOVO','ЕЩЁ РАЗ','دوبارہ کوشش','COBA LAGI','NOCHMAL'],
+['PLAYERS','玩家','खिलाड़ी','JUGADORES','JOUEURS','اللاعبون','খেলোয়াড়','JOGADORES','ИГРОКИ','کھلاڑی','PEMAIN','SPIELER'],
+['PLAYERS: MUTE / REPORT','玩家：静音 / 举报','खिलाड़ी: म्यूट / रिपोर्ट','JUGADORES: SILENCIAR / DENUNCIAR','JOUEURS : MUET / SIGNALER','اللاعبون: كتم / إبلاغ','খেলোয়াড়: মিউট / রিপোর্ট','JOGADORES: SILENCIAR / DENUNCIAR','ИГРОКИ: ЗВУК / ЖАЛОБА','کھلاڑی: خاموش / رپورٹ','PEMAIN: BISU / LAPOR','SPIELER: STUMM / MELDEN'],
+['ZOMBIES','僵尸','ज़ोंबी','ZOMBIS','ZOMBIES','زومبي','জম্বি','ZUMBIS','ЗОМБИ','زومبی','ZOMBI','ZOMBIES'],
+['HEARTS','生命','दिल','VIDAS','CŒURS','قلوب','হৃদয়','VIDAS','СЕРДЦА','دل','NYAWA','HERZEN'],
+['TEAMS','组队','टीम','EQUIPOS','ÉQUIPES','فرق','টিম','EQUIPES','КОМАНДЫ','ٹیمیں','TIM','TEAMS'],
+['BRONZE','青铜','कांस्य','BRONCE','BRONZE','برونزي','ব্রোঞ্জ','BRONZE','БРОНЗА','کانسی','PERUNGGU','BRONZE'],
+['SILVER','白银','चाँदी','PLATA','ARGENT','فضي','রুপা','PRATA','СЕРЕБРО','چاندی','PERAK','SILBER'],
+['GOLD','黄金','सोना','ORO','OR','ذهبي','সোনা','OURO','ЗОЛОТО','سونا','EMAS','GOLD'],
+['PLATINUM','铂金','प्लैटिनम','PLATINO','PLATINE','بلاتيني','প্ল্যাটিনাম','PLATINA','ПЛАТИНА','پلاٹینم','PLATINUM','PLATIN'],
+['DIAMOND','钻石','हीरा','DIAMANTE','DIAMANT','ألماس','হীরা','DIAMANTE','АЛМАЗ','ہیرا','BERLIAN','DIAMANT'],
+['MASTER','大师','मास्टर','MAESTRO','MAÎTRE','ماستر','মাস্টার','MESTRE','МАСТЕР','ماسٹر','MASTER','MEISTER'],
+['GRANDMASTER','宗师','ग्रैंडमास्टर','GRAN MAESTRO','GRAND MAÎTRE','غراند ماستر','গ্র্যান্ডমাস্টার','GRÃO-MESTRE','ГРОССМЕЙСТЕР','گرینڈ ماسٹر','GRANDMASTER','GROSSMEISTER'],
+['LEGEND','传奇','दिग्गज','LEYENDA','LÉGENDE','أسطورة','কিংবদন্তি','LENDA','ЛЕГЕНДА','لیجنڈ','LEGENDA','LEGENDE'],
+['pts','分','अंक','pts','pts','نقطة','পয়েন্ট','pts','оч.','پوائنٹس','poin','Pkt.']
+);
+
+// translations part 2: online, match and tutorial text
+TR_ROWS.push(
+['# / # pts','# / # 分','# / # अंक','# / # pts','# / # pts','# / # نقطة','# / # পয়েন্ট','# / # pts','# / # оч.','# / # پوائنٹس','# / # poin','# / # Pkt.'],
+['# pts','# 分','# अंक','# pts','# pts','# نقطة','# পয়েন্ট','# pts','# оч.','# پوائنٹس','# poin','# Pkt.'],
+['PLAY WITH FRIENDS','和好友一起玩','दोस्तों के साथ खेलें','JUEGA CON AMIGOS','JOUE AVEC TES AMIS','العب مع الأصدقاء','বন্ধুদের সাথে খেলুন','JOGUE COM AMIGOS','ИГРАЙ С ДРУЗЬЯМИ','دوستوں کے ساتھ کھیلیں','MAIN BERSAMA TEMAN','MIT FREUNDEN SPIELEN'],
+['MAKE A ROOM  (UP TO 6)','创建房间（最多6人）','रूम बनाएँ (6 तक)','CREAR SALA (HASTA 6)','CRÉER UN SALON (JUSQU’À 6)','أنشئ غرفة (حتى 6)','রুম বানান (৬ জন পর্যন্ত)','CRIAR SALA (ATÉ 6)','СОЗДАТЬ КОМНАТУ (ДО 6)','کمرہ بنائیں (6 تک)','BUAT RUANG (MAKS 6)','RAUM ERSTELLEN (BIS 6)'],
+['MAKE A PARTY  (UP TO 3)','创建小队（最多3人）','पार्टी बनाएँ (3 तक)','CREAR GRUPO (HASTA 3)','CRÉER UN GROUPE (JUSQU’À 3)','أنشئ فريقًا (حتى 3)','পার্টি বানান (৩ জন পর্যন্ত)','CRIAR GRUPO (ATÉ 3)','СОЗДАТЬ ГРУППУ (ДО 3)','پارٹی بنائیں (3 تک)','BUAT GRUP (MAKS 3)','GRUPPE ERSTELLEN (BIS 3)'],
+['JOIN WITH A CODE','用代码加入','कोड से जुड़ें','UNIRSE CON CÓDIGO','REJOINDRE AVEC UN CODE','انضم برمز','কোড দিয়ে যোগ দিন','ENTRAR COM CÓDIGO','ВОЙТИ ПО КОДУ','کوڈ سے شامل ہوں','GABUNG DENGAN KODE','MIT CODE BEITRETEN'],
+['Share the invite link or the 5-letter code.','分享邀请链接或5位代码。','इनवाइट लिंक या 5 अक्षर का कोड भेजें।','Comparte el enlace o el código de 5 letras.','Partage le lien d’invitation ou le code à 5 lettres.','شارك رابط الدعوة أو الرمز من 5 أحرف.','ইনভাইট লিংক বা ৫ অক্ষরের কোড শেয়ার করুন।','Compartilhe o link ou o código de 5 letras.','Отправьте ссылку или код из 5 букв.','دعوتی لنک یا 5 حروف کا کوڈ بھیجیں۔','Bagikan tautan undangan atau kode 5 huruf.','Teile den Einladungslink oder den 5-Buchstaben-Code.'],
+['NAME','名字','नाम','NOMBRE','NOM','الاسم','নাম','NOME','ИМЯ','نام','NAMA','NAME'],
+['ROOM CODE','房间代码','रूम कोड','CÓDIGO DE SALA','CODE DU SALON','رمز الغرفة','রুম কোড','CÓDIGO DA SALA','КОД КОМНАТЫ','کمرے کا کوڈ','KODE RUANG','RAUMCODE'],
+['YOUR PARTY','你的小队','आपकी पार्टी','TU GRUPO','TON GROUPE','فريقك','আপনার পার্টি','SEU GRUPO','ВАША ГРУППА','آپ کی پارٹی','GRUPMU','DEINE GRUPPE'],
+['COPY INVITE LINK','复制邀请链接','इनवाइट लिंक कॉपी करें','COPIAR ENLACE','COPIER LE LIEN','انسخ رابط الدعوة','ইনভাইট লিংক কপি','COPIAR LINK','КОПИРОВАТЬ ССЫЛКУ','دعوتی لنک کاپی کریں','SALIN TAUTAN','LINK KOPIEREN'],
+['LINK COPIED!','链接已复制！','लिंक कॉपी हो गया!','¡ENLACE COPIADO!','LIEN COPIÉ !','تم نسخ الرابط!','লিংক কপি হয়েছে!','LINK COPIADO!','ССЫЛКА СКОПИРОВАНА!','لنک کاپی ہو گیا!','TAUTAN DISALIN!','LINK KOPIERT!'],
+['TYPE THE ROOM OR PARTY CODE','输入房间或小队代码','रूम या पार्टी कोड लिखें','ESCRIBE EL CÓDIGO','TAPE LE CODE','اكتب رمز الغرفة أو الفريق','রুম বা পার্টির কোড লিখুন','DIGITE O CÓDIGO','ВВЕДИТЕ КОД','کمرے یا پارٹی کا کوڈ لکھیں','KETIK KODE RUANG/GRUP','CODE EINGEBEN'],
+['WITH FRIENDS','和好友','दोस्तों के साथ','CON AMIGOS','ENTRE AMIS','مع الأصدقاء','বন্ধুদের সাথে','COM AMIGOS','С ДРУЗЬЯМИ','دوستوں کے ساتھ','BERSAMA TEMAN','MIT FREUNDEN'],
+['RANKED  -  RANDOM PLAYERS','排位 - 随机玩家','रैंक्ड - अजनबी खिलाड़ी','CLASIFICATORIA - JUGADORES AL AZAR','CLASSÉ - JOUEURS AU HASARD','تصنيفي - لاعبون عشوائيون','র‍্যাঙ্কড - অচেনা খেলোয়াড়','RANQUEADA - JOGADORES ALEATÓRIOS','РЕЙТИНГ - СЛУЧАЙНЫЕ ИГРОКИ','رینکڈ - بے ترتیب کھلاڑی','PERINGKAT - PEMAIN ACAK','RANGLISTE - ZUFÄLLIGE SPIELER'],
+['Friends games never change your rank.','好友对局不会改变排名。','दोस्तों के खेल से रैंक नहीं बदलती।','Las partidas con amigos no cambian tu rango.','Les parties entre amis ne changent pas ton rang.','ألعاب الأصدقاء لا تغيّر رتبتك.','বন্ধুদের খেলায় র‍্যাঙ্ক বদলায় না।','Jogos com amigos não mudam seu rank.','Игры с друзьями не меняют ранг.','دوستوں کے کھیل سے رینک نہیں بدلتا۔','Main bersama teman tak mengubah peringkat.','Spiele mit Freunden ändern deinen Rang nicht.'],
+['Win to climb, lose to drop.','赢了升级，输了掉级。','जीतो तो ऊपर, हारो तो नीचे।','Gana para subir, pierde para bajar.','Gagne pour monter, perds pour descendre.','اربح لتصعد، اخسر لتهبط.','জিতলে উপরে, হারলে নিচে।','Vença para subir, perca para cair.','Победа — вверх, поражение — вниз.','جیتیں تو اوپر، ہاریں تو نیچے۔','Menang naik, kalah turun.','Gewinnen bringt dich hoch, verlieren runter.'],
+['Higher ranks unlock more fighters.','更高的段位解锁更多战士。','ऊँची रैंक पर और लड़ाके खुलते हैं।','Los rangos altos desbloquean más luchadores.','Les rangs élevés débloquent plus de combattants.','الرتب الأعلى تفتح مقاتلين أكثر.','উঁচু র‍্যাঙ্কে আরও যোদ্ধা খোলে।','Ranks altos liberam mais lutadores.','Высокий ранг открывает бойцов.','اونچے رینک پر مزید جنگجو کھلتے ہیں۔','Peringkat tinggi membuka lebih banyak petarung.','Höhere Ränge schalten mehr Kämpfer frei.'],
+['FFA  -  FREE FOR ALL (6 PLAYERS)','混战（6人）','सबके लिए (6 खिलाड़ी)','TODOS CONTRA TODOS (6)','CHACUN POUR SOI (6)','الكل ضد الكل (6)','সবাই সবার বিপক্ষে (৬)','TODOS CONTRA TODOS (6)','КАЖДЫЙ САМ ЗА СЕБЯ (6)','سب کے خلاف سب (6)','SEMUA LAWAN SEMUA (6)','JEDER GEGEN JEDEN (6)'],
+['Tell your friends this code. Press START when everyone is in.','把代码告诉朋友，人齐后点开始。','दोस्तों को यह कोड बताएँ। सब आ जाएँ तो शुरू दबाएँ।','Dile este código a tus amigos. Pulsa EMPEZAR cuando estén todos.','Donne ce code à tes amis. Appuie sur DÉMARRER quand tout le monde est là.','أعطِ أصدقاءك هذا الرمز. اضغط ابدأ عند اكتمال الجميع.','বন্ধুদের এই কোড দিন। সবাই এলে শুরু চাপুন।','Diga o código aos amigos. Aperte INICIAR quando todos entrarem.','Дайте друзьям этот код. Нажмите СТАРТ, когда все здесь.','دوستوں کو یہ کوڈ بتائیں۔ سب آ جائیں تو شروع دبائیں۔','Beri teman kode ini. Tekan MULAI saat semua siap.','Gib deinen Freunden diesen Code. Drück START, wenn alle da sind.'],
+['Up to 6 players. Turn on TEAMS for 2v2 or 3v3. Press START when ready.','最多6人。开启组队可玩2v2或3v3。准备好后点开始。','6 खिलाड़ी तक। 2v2 या 3v3 के लिए टीम चालू करें। तैयार हों तो शुरू दबाएँ।','Hasta 6 jugadores. Activa EQUIPOS para 2v2 o 3v3. Pulsa EMPEZAR.','Jusqu’à 6 joueurs. Active ÉQUIPES pour du 2v2 ou 3v3. Appuie sur DÉMARRER.','حتى 6 لاعبين. فعّل الفرق للعب 2ضد2 أو 3ضد3. اضغط ابدأ.','৬ জন পর্যন্ত। ২v২ বা ৩v৩ এর জন্য টিম চালু করুন। তৈরি হলে শুরু চাপুন।','Até 6 jogadores. Ative EQUIPES para 2v2 ou 3v3. Aperte INICIAR.','До 6 игроков. Включите КОМАНДЫ для 2v2 или 3v3. Нажмите СТАРТ.','6 کھلاڑی تک۔ 2v2 یا 3v3 کے لیے ٹیمیں آن کریں۔ تیار ہوں تو شروع دبائیں۔','Hingga 6 pemain. Aktifkan TIM untuk 2v2 atau 3v3. Tekan MULAI.','Bis zu 6 Spieler. TEAMS für 2v2 oder 3v3 einschalten. START drücken.'],
+['Waiting for the host to start...','等待房主开始…','होस्ट के शुरू करने का इंतज़ार…','Esperando al anfitrión…','En attente de l’hôte…','بانتظار المضيف…','হোস্টের শুরুর অপেক্ষা…','Esperando o anfitrião…','Ждём хозяина комнаты…','میزبان کا انتظار…','Menunggu tuan rumah…','Warte auf den Host…'],
+['Waiting for the party leader...','等待队长…','पार्टी लीडर का इंतज़ार…','Esperando al líder…','En attente du chef…','بانتظار قائد الفريق…','লিডারের অপেক্ষা…','Esperando o líder…','Ждём лидера…','لیڈر کا انتظار…','Menunggu pemimpin grup…','Warte auf den Anführer…'],
+['VOTE FOR THE MAP','为地图投票','मैप के लिए वोट करें','VOTA EL MAPA','VOTE POUR LA CARTE','صوّت للخريطة','ম্যাপে ভোট দিন','VOTE NO MAPA','ГОЛОСУЙ ЗА КАРТУ','نقشے کے لیے ووٹ دیں','PILIH PETA','STIMM FÜR DIE KARTE'],
+['RANKED MATCH','排位赛','रैंक्ड मैच','PARTIDA CLASIFICATORIA','MATCH CLASSÉ','مباراة تصنيفية','র‍্যাঙ্কড ম্যাচ','PARTIDA RANQUEADA','РЕЙТИНГОВЫЙ МАТЧ','رینکڈ میچ','MATCH PERINGKAT','RANGLISTENSPIEL'],
+['MATCH FOUND!','找到对局！','मैच मिल गया!','¡PARTIDA ENCONTRADA!','MATCH TROUVÉ !','تم إيجاد مباراة!','ম্যাচ পাওয়া গেছে!','PARTIDA ENCONTRADA!','МАТЧ НАЙДЕН!','میچ مل گیا!','MATCH DITEMUKAN!','SPIEL GEFUNDEN!'],
+['Everyone is here!','人到齐了！','सब आ गए!','¡Están todos!','Tout le monde est là !','الجميع هنا!','সবাই এসে গেছে!','Todos chegaram!','Все на месте!','سب آ گئے!','Semua sudah di sini!','Alle sind da!'],
+['Looking for the room...','正在找房间…','रूम ढूँढ रहे हैं…','Buscando la sala…','Recherche du salon…','جارٍ البحث عن الغرفة…','রুম খোঁজা হচ্ছে…','Procurando a sala…','Ищем комнату…','کمرہ ڈھونڈ رہے ہیں…','Mencari ruang…','Suche den Raum…'],
+['Making a room...','正在创建房间…','रूम बन रहा है…','Creando sala…','Création du salon…','جارٍ إنشاء الغرفة…','রুম বানানো হচ্ছে…','Criando a sala…','Создаём комнату…','کمرہ بن رہا ہے…','Membuat ruang…','Raum wird erstellt…'],
+['Connecting...','连接中…','जोड़ रहे हैं…','Conectando…','Connexion…','جارٍ الاتصال…','সংযোগ হচ্ছে…','Conectando…','Подключение…','جڑ رہے ہیں…','Menyambung…','Verbinde…'],
+['One moment...','请稍等…','ज़रा रुकिए…','Un momento…','Un instant…','لحظة…','একটু অপেক্ষা…','Um momento…','Минуту…','ذرا رکیں…','Sebentar…','Einen Moment…'],
+['The host left the game.','房主离开了游戏。','होस्ट ने खेल छोड़ दिया।','El anfitrión salió.','L’hôte a quitté la partie.','غادر المضيف اللعبة.','হোস্ট খেলা ছেড়েছেন।','O anfitrião saiu.','Хозяин вышел из игры.','میزبان نے کھیل چھوڑ دیا۔','Tuan rumah keluar.','Der Host ist weg.'],
+['No room with that code. Check the letters.','没有这个代码的房间，请检查字母。','इस कोड का कोई रूम नहीं। अक्षर जाँचें।','No hay sala con ese código. Revisa las letras.','Aucun salon avec ce code. Vérifie les lettres.','لا توجد غرفة بهذا الرمز. تحقق من الحروف.','এই কোডে কোনো রুম নেই। অক্ষর দেখুন।','Nenhuma sala com esse código. Confira as letras.','Нет комнаты с таким кодом. Проверьте буквы.','اس کوڈ کا کوئی کمرہ نہیں۔ حروف دیکھیں۔','Tak ada ruang dengan kode itu. Cek hurufnya.','Kein Raum mit diesem Code. Prüf die Buchstaben.'],
+['That room is full or already playing.','房间已满或已开始。','रूम भरा है या खेल शुरू हो चुका है।','La sala está llena o ya juega.','Le salon est plein ou a déjà commencé.','الغرفة ممتلئة أو بدأت اللعب.','রুম ভরা বা খেলা শুরু হয়েছে।','A sala está cheia ou já começou.','Комната полна или игра уже идёт.','کمرہ بھرا ہے یا کھیل شروع ہو چکا ہے۔','Ruang penuh atau sudah main.','Raum voll oder läuft schon.'],
+['Could not connect to that room. Try again.','无法连接该房间，请重试。','उस रूम से नहीं जुड़ पाए। फिर कोशिश करें।','No se pudo conectar. Inténtalo otra vez.','Connexion impossible. Réessaie.','تعذّر الاتصال بالغرفة. حاول مجددًا.','রুমে সংযোগ হয়নি। আবার চেষ্টা করুন।','Não conectou à sala. Tente de novo.','Не удалось подключиться. Попробуйте снова.','کمرے سے نہیں جڑ سکے۔ دوبارہ کوشش کریں۔','Gagal tersambung. Coba lagi.','Verbindung fehlgeschlagen. Nochmal versuchen.'],
+['Connection problem.','连接出问题了。','कनेक्शन में समस्या।','Problema de conexión.','Problème de connexion.','مشكلة في الاتصال.','সংযোগে সমস্যা।','Problema de conexão.','Проблема с соединением.','کنکشن کا مسئلہ۔','Masalah koneksi.','Verbindungsproblem.'],
+['No internet connection','没有网络连接','इंटरनेट कनेक्शन नहीं','Sin conexión a internet','Pas de connexion internet','لا يوجد اتصال بالإنترنت','ইন্টারনেট সংযোগ নেই','Sem conexão com a internet','Нет интернета','انٹرنیٹ نہیں ہے','Tidak ada internet','Keine Internetverbindung'],
+['Could not reach the room servers. Check your internet.','连不上房间服务器，请检查网络。','रूम सर्वर तक नहीं पहुँच पाए। इंटरनेट जाँचें।','No se alcanzan los servidores. Revisa tu internet.','Serveurs injoignables. Vérifie ta connexion.','تعذّر الوصول إلى الخوادم. تحقق من الإنترنت.','সার্ভারে পৌঁছানো যায়নি। ইন্টারনেট দেখুন।','Servidores inacessíveis. Verifique a internet.','Серверы недоступны. Проверьте интернет.','سرور تک رسائی نہیں ہوئی۔ انٹرنیٹ دیکھیں۔','Server tak terjangkau. Cek internet.','Server nicht erreichbar. Prüf dein Internet.'],
+['Room codes have 5 letters or numbers.','房间代码为5个字母或数字。','रूम कोड में 5 अक्षर या अंक होते हैं।','Los códigos tienen 5 letras o números.','Les codes ont 5 lettres ou chiffres.','رمز الغرفة من 5 أحرف أو أرقام.','রুম কোডে ৫টি অক্ষর বা সংখ্যা থাকে।','Códigos têm 5 letras ou números.','Код — 5 букв или цифр.','کمرے کے کوڈ میں 5 حروف یا ہندسے ہوتے ہیں۔','Kode ruang 5 huruf atau angka.','Codes haben 5 Buchstaben oder Zahlen.'],
+['Name: 3-16 letters, numbers or _','名字：3-16个字母、数字或 _','नाम: 3-16 अक्षर, अंक या _','Nombre: 3-16 letras, números o _','Nom : 3-16 lettres, chiffres ou _','الاسم: 3-16 حرفًا أو رقمًا أو _','নাম: ৩-১৬ অক্ষর, সংখ্যা বা _','Nome: 3-16 letras, números ou _','Имя: 3–16 букв, цифр или _','نام: 3-16 حروف، ہندسے یا _','Nama: 3-16 huruf, angka atau _','Name: 3-16 Buchstaben, Zahlen oder _'],
+['CANCEL','取消','रद्द करें','CANCELAR','ANNULER','إلغاء','বাতিল','CANCELAR','ОТМЕНА','منسوخ','BATAL','ABBRECHEN'],
+['OK','好','ठीक है','OK','OK','حسنًا','ঠিক আছে','OK','ОК','ٹھیک ہے','OKE','OK'],
+['NO','否','नहीं','NO','NON','لا','না','NÃO','НЕТ','نہیں','TIDAK','NEIN'],
+['DONE','完成','हो गया','LISTO','FINI','تم','হয়েছে','PRONTO','ГОТОВО','ہو گیا','SELESAI','FERTIG'],
+['Are you 18 or older?','你满18岁了吗？','क्या आप 18 या उससे बड़े हैं?','¿Tienes 18 años o más?','As-tu 18 ans ou plus ?','هل عمرك 18 أو أكثر؟','আপনার বয়স কি ১৮ বা বেশি?','Você tem 18 anos ou mais?','Вам 18 или больше?','کیا آپ کی عمر 18 یا زیادہ ہے؟','Apakah kamu 18+?','Bist du 18 oder älter?'],
+['YES, I AM 18+','是，我已满18岁','हाँ, मैं 18+ हूँ','SÍ, TENGO 18+','OUI, J’AI 18+','نعم، عمري 18+','হ্যাঁ, আমি ১৮+','SIM, TENHO 18+','ДА, МНЕ 18+','ہاں، میں 18+ ہوں','YA, SAYA 18+','JA, ICH BIN 18+'],
+['YOUR NAME','你的名字','आपका नाम','TU NOMBRE','TON NOM','اسمك','আপনার নাম','SEU NOME','ТВОЁ ИМЯ','آپ کا نام','NAMAMU','DEIN NAME'],
+['PLAYER NAME','玩家名字','खिलाड़ी का नाम','NOMBRE DE JUGADOR','NOM DU JOUEUR','اسم اللاعب','খেলোয়াড়ের নাম','NOME DO JOGADOR','ИМЯ ИГРОКА','کھلاڑی کا نام','NAMA PEMAIN','SPIELERNAME'],
+['PASSWORD','密码','पासवर्ड','CONTRASEÑA','MOT DE PASSE','كلمة المرور','পাসওয়ার্ড','SENHA','ПАРОЛЬ','پاس ورڈ','KATA SANDI','PASSWORT'],
+['ADD FRIEND','加好友','दोस्त जोड़ें','AÑADIR AMIGO','AJOUTER UN AMI','أضف صديقًا','বন্ধু যোগ করুন','ADD AMIGO','ДОБАВИТЬ ДРУГА','دوست شامل کریں','TAMBAH TEMAN','FREUND HINZUFÜGEN'],
+['ACCEPT','接受','स्वीकार','ACEPTAR','ACCEPTER','قبول','গ্রহণ','ACEITAR','ПРИНЯТЬ','قبول','TERIMA','ANNEHMEN'],
+['INVITE','邀请','बुलाएँ','INVITAR','INVITER','دعوة','আমন্ত্রণ','CONVIDAR','ПРИГЛАСИТЬ','دعوت','UNDANG','EINLADEN'],
+['REFRESH','刷新','रीफ़्रेश','ACTUALIZAR','ACTUALISER','تحديث','রিফ্রেশ','ATUALIZAR','ОБНОВИТЬ','ریفریش','SEGARKAN','AKTUALISIEREN'],
+['REMOVE','移除','हटाएँ','QUITAR','RETIRER','إزالة','সরান','REMOVER','УДАЛИТЬ','ہٹائیں','HAPUS','ENTFERNEN'],
+['Sign in to add friends and invite them.','登录后可加好友并邀请。','दोस्त जोड़ने और बुलाने के लिए साइन इन करें।','Entra para añadir e invitar amigos.','Connecte-toi pour ajouter et inviter des amis.','سجّل الدخول لإضافة الأصدقاء ودعوتهم.','বন্ধু যোগ ও আমন্ত্রণ করতে সাইন ইন করুন।','Entre para adicionar e convidar amigos.','Войдите, чтобы добавлять и звать друзей.','دوست شامل کرنے اور بلانے کے لیے سائن اِن کریں۔','Masuk untuk menambah dan mengundang teman.','Melde dich an, um Freunde einzuladen.'],
+['No friends yet. Press ADD FRIEND and type a player name.','还没有好友。点“加好友”并输入玩家名字。','अभी कोई दोस्त नहीं। दोस्त जोड़ें दबाकर नाम लिखें।','Aún no hay amigos. Pulsa AÑADIR AMIGO y escribe un nombre.','Pas encore d’amis. Appuie sur AJOUTER UN AMI et tape un nom.','لا أصدقاء بعد. اضغط أضف صديقًا واكتب اسمًا.','এখনও বন্ধু নেই। বন্ধু যোগ করে নাম লিখুন।','Sem amigos ainda. Toque em ADD AMIGO e digite um nome.','Друзей нет. Нажмите ДОБАВИТЬ ДРУГА и введите имя.','ابھی کوئی دوست نہیں۔ دوست شامل کریں دبا کر نام لکھیں۔','Belum ada teman. Tekan TAMBAH TEMAN dan ketik nama.','Noch keine Freunde. Tippe FREUND HINZUFÜGEN und gib einen Namen ein.'],
+['SIGN IN FOR RANKED','登录后打排位','रैंक्ड के लिए साइन इन','ENTRA PARA CLASIFICATORIA','CONNEXION POUR LE CLASSÉ','سجّل الدخول للتصنيفي','র‍্যাঙ্কডের জন্য সাইন ইন','ENTRE PARA RANQUEADA','ВОЙДИТЕ ДЛЯ РЕЙТИНГА','رینکڈ کے لیے سائن اِن','MASUK UNTUK PERINGKAT','ANMELDEN FÜR RANGLISTE'],
+['Sign in or make a free account?','登录还是创建免费账号？','साइन इन करें या मुफ़्त खाता बनाएँ?','¿Entrar o crear cuenta gratis?','Te connecter ou créer un compte gratuit ?','تسجيل الدخول أم إنشاء حساب مجاني؟','সাইন ইন নাকি ফ্রি অ্যাকাউন্ট?','Entrar ou criar conta grátis?','Войти или создать бесплатный аккаунт?','سائن اِن یا مفت اکاؤنٹ بنائیں؟','Masuk atau buat akun gratis?','Anmelden oder Gratis-Konto erstellen?'],
+['YOU WIN!','你赢了！','आप जीत गए!','¡GANASTE!','TU GAGNES !','فزت!','আপনি জিতেছেন!','VOCÊ VENCEU!','ТЫ ПОБЕДИЛ!','آپ جیت گئے!','KAMU MENANG!','DU GEWINNST!'],
+['YOU ARE OUT!','你出局了！','आप बाहर हो गए!','¡ESTÁS FUERA!','TU ES ÉLIMINÉ !','لقد خرجت!','আপনি আউট!','VOCÊ SAIU!','ТЫ ВЫБЫЛ!','آپ آؤٹ ہو گئے!','KAMU KALAH!','DU BIST RAUS!'],
+['THE PODIUM','领奖台','पोडियम','EL PODIO','LE PODIUM','منصة التتويج','পোডিয়াম','O PÓDIO','ПЬЕДЕСТАЛ','پوڈیم','PODIUM','DAS PODEST'],
+['AND THE WINNER IS...','获胜者是……','और विजेता है…','Y EL GANADOR ES…','ET LE GAGNANT EST…','والفائز هو…','আর বিজয়ী হলো…','E O VENCEDOR É…','И ПОБЕДИТЕЛЬ…','اور فاتح ہے…','DAN PEMENANGNYA…','UND DER SIEGER IST…'],
+['THE MATCH IS OVER','比赛结束','मैच खत्म','LA PARTIDA TERMINÓ','LE MATCH EST FINI','انتهت المباراة','ম্যাচ শেষ','A PARTIDA ACABOU','МАТЧ ОКОНЧЕН','میچ ختم','MATCH SELESAI','SPIEL VORBEI'],
+['TIME IS UP!','时间到！','समय खत्म!','¡SE ACABÓ EL TIEMPO!','TEMPS ÉCOULÉ !','انتهى الوقت!','সময় শেষ!','TEMPO ESGOTADO!','ВРЕМЯ ВЫШЛО!','وقت ختم!','WAKTU HABIS!','ZEIT ABGELAUFEN!'],
+['FALLS','坠落','गिरना','CAÍDAS','CHUTES','السقوط','পতন','QUEDAS','ПАДЕНИЯ','گرنا','JATUH','STÜRZE'],
+['last one standing wins','最后站着的人获胜','आख़िर तक खड़ा रहने वाला जीतता है','gana el último en pie','le dernier debout gagne','يفوز آخر من يبقى واقفًا','শেষ যে দাঁড়িয়ে থাকে সে জেতে','vence o último de pé','побеждает последний','آخر تک کھڑا رہنے والا جیتتا ہے','yang terakhir berdiri menang','wer zuletzt steht, gewinnt'],
+['first to','先到','पहले','el primero en','le premier à','الأول إلى','প্রথম যে','o primeiro a','первый до','پہلے','pertama sampai','zuerst'],
+['THE ISLAND IS SHRINKING!','岛屿在缩小！','द्वीप सिकुड़ रहा है!','¡LA ISLA SE ENCOGE!','L’ÎLE RÉTRÉCIT !','الجزيرة تتقلص!','দ্বীপ ছোট হচ্ছে!','A ILHA ESTÁ ENCOLHENDO!','ОСТРОВ СЖИМАЕТСЯ!','جزیرہ سکڑ رہا ہے!','PULAU MENGECIL!','DIE INSEL SCHRUMPFT!'],
+['EARTHQUAKE!','地震！','भूकंप!','¡TERREMOTO!','TREMBLEMENT DE TERRE !','زلزال!','ভূমিকম্প!','TERREMOTO!','ЗЕМЛЕТРЯСЕНИЕ!','زلزلہ!','GEMPA!','ERDBEBEN!'],
+['METEOR SHOWER!','流星雨！','उल्कापात!','¡LLUVIA DE METEORITOS!','PLUIE DE MÉTÉORES !','وابل نيازك!','উল্কাবৃষ্টি!','CHUVA DE METEOROS!','МЕТЕОРИТНЫЙ ДОЖДЬ!','شہابی بارش!','HUJAN METEOR!','METEORREGEN!'],
+['ICE AGE!','冰河时代！','हिमयुग!','¡ERA GLACIAL!','ÈRE GLACIAIRE !','العصر الجليدي!','বরফ যুগ!','ERA DO GELO!','ЛЕДНИКОВЫЙ ПЕРИОД!','برفانی دور!','ZAMAN ES!','EISZEIT!'],
+['ZOMBIE FLOOD!','僵尸潮！','ज़ोंबी की बाढ़!','¡OLEADA DE ZOMBIS!','DÉLUGE DE ZOMBIES !','طوفان زومبي!','জম্বি বন্যা!','ONDA DE ZUMBIS!','НАШЕСТВИЕ ЗОМБИ!','زومبی سیلاب!','BANJIR ZOMBI!','ZOMBIE-FLUT!'],
+['HURRICANE!','飓风！','तूफ़ान!','¡HURACÁN!','OURAGAN !','إعصار!','ঘূর্ণিঝড়!','FURACÃO!','УРАГАН!','طوفان!','BADAI!','ORKAN!'],
+['GETTING READY...','准备中…','तैयारी हो रही है…','PREPARANDO…','PRÉPARATION…','جارٍ التحضير…','প্রস্তুত হচ্ছে…','PREPARANDO…','ПОДГОТОВКА…','تیاری ہو رہی ہے…','BERSIAP…','BEREITMACHEN…'],
+['TURN YOUR PHONE SIDEWAYS','请横屏','फ़ोन को आड़ा करें','GIRA EL MÓVIL','TOURNE TON TÉLÉPHONE','أدِر هاتفك أفقيًا','ফোন আড়াআড়ি ধরুন','VIRE O CELULAR','ПОВЕРНИТЕ ТЕЛЕФОН','فون کو آڑا کریں','MIRINGKAN PONSELMU','HANDY DREHEN'],
+['Dead Drop Brawl plays in landscape','Dead Drop Brawl 需要横屏','Dead Drop Brawl आड़ी स्क्रीन पर चलता है','Dead Drop Brawl se juega en horizontal','Dead Drop Brawl se joue en paysage','تُلعب Dead Drop Brawl أفقيًا','Dead Drop Brawl আড়াআড়ি চলে','Dead Drop Brawl é na horizontal','Dead Drop Brawl — в альбомном режиме','Dead Drop Brawl آڑی سکرین پر چلتا ہے','Dead Drop Brawl dimainkan mendatar','Dead Drop Brawl läuft im Querformat'],
+['tap to skip','点击跳过','छोड़ने के लिए टैप करें','toca para saltar','touche pour passer','المس للتخطي','এড়াতে ট্যাপ করুন','toque para pular','нажмите, чтобы пропустить','چھوڑنے کے لیے ٹیپ کریں','ketuk untuk lewati','tippen zum Überspringen'],
+['press any key to skip','按任意键跳过','छोड़ने के लिए कोई कुंजी दबाएँ','pulsa una tecla para saltar','appuie sur une touche pour passer','اضغط أي زر للتخطي','এড়াতে যেকোনো কী চাপুন','aperte uma tecla para pular','нажмите любую клавишу','چھوڑنے کے لیے کوئی کی دبائیں','tekan tombol untuk lewati','Taste drücken zum Überspringen'],
+['INSTANT REPLAY','即时回放','इंस्टेंट रीप्ले','REPETICIÓN','RALENTI','إعادة فورية','ইন্সট্যান্ট রিপ্লে','REPLAY','ПОВТОР','فوری ری پلے','ULANG CEPAT','SOFORT-REPLAY'],
+['SKIP','跳过','छोड़ें','SALTAR','PASSER','تخطي','এড়ান','PULAR','ПРОПУСТИТЬ','چھوڑیں','LEWATI','ÜBERSPRINGEN'],
+['READY!','准备好了！','तैयार!','¡LISTO!','PRÊT !','جاهز!','তৈরি!','PRONTO!','ГОТОВ!','تیار!','SIAP!','BEREIT!'],
+['YOU ARE READY! Have fun!','你准备好了！玩得开心！','आप तैयार हैं! मज़े करें!','¡LISTO! ¡DIVIÉRTETE!','TU ES PRÊT ! AMUSE-TOI !','أنت جاهز! استمتع!','আপনি তৈরি! মজা করুন!','PRONTO! DIVIRTA-SE!','ГОТОВ! УДАЧИ!','آپ تیار ہیں! مزے کریں!','KAMU SIAP! SELAMAT BERSENANG-SENANG!','BEREIT! VIEL SPASS!'],
+['MOVE with W A S D','用 W A S D 移动','W A S D से चलें','MUÉVETE con W A S D','BOUGE avec W A S D','تحرّك بـ W A S D','W A S D দিয়ে চলুন','MOVA com W A S D','ДВИГАЙТЕСЬ: W A S D','W A S D سے چلیں','GERAK dengan W A S D','BEWEGEN mit W A S D'],
+['Drag the left side of the screen to MOVE','拖动屏幕左侧来移动','चलने के लिए स्क्रीन का बायाँ हिस्सा खींचें','Arrastra el lado izquierdo para MOVERTE','Glisse à gauche de l’écran pour BOUGER','اسحب الجانب الأيسر للتحرك','চলতে স্ক্রিনের বাঁ দিক টানুন','Arraste o lado esquerdo para MOVER','Тяните левую часть экрана','چلنے کے لیے بائیں طرف کھینچیں','Geser sisi kiri untuk BERGERAK','Linke Seite ziehen zum BEWEGEN'],
+['DODGE with SPACE (you are safe while rolling)','按空格翻滚闪避（翻滚时无敌）','SPACE से बचें (लुढ़कते समय सुरक्षित)','ESQUIVA con ESPACIO (a salvo al rodar)','ESQUIVE avec ESPACE (à l’abri en roulant)','تفادَ بالمسافة (آمن أثناء التدحرج)','SPACE দিয়ে এড়ান (গড়ানোর সময় নিরাপদ)','DESVIE com ESPAÇO (seguro ao rolar)','УВОРОТ: ПРОБЕЛ (при перекате вы неуязвимы)','SPACE سے بچیں (لڑھکتے وقت محفوظ)','HINDARI dengan SPASI (aman saat berguling)','WEICH AUS mit LEERTASTE (beim Rollen sicher)'],
+['Tap ROLL to dodge','点翻滚来闪避','बचने के लिए ROLL टैप करें','Toca RODAR para esquivar','Touche ROULADE pour esquiver','المس تدحرج للتفادي','এড়াতে গড়ান চাপুন','Toque ROLAR para desviar','Нажмите ПЕРЕКАТ, чтобы уклониться','بچنے کے لیے لڑھکنا ٹیپ کریں','Ketuk GULING untuk menghindar','Tippe ROLLE zum Ausweichen'],
+['HIT the dummy: click or press J','攻击木桩：点击或按 J','पुतले पर वार करें: क्लिक या J दबाएँ','GOLPEA al muñeco: clic o J','FRAPPE le mannequin : clic ou J','اضرب الدمية: انقر أو اضغط J','ডামিতে আঘাত করুন: ক্লিক বা J','BATA no boneco: clique ou J','УДАРЬТЕ манекен: клик или J','پتلے پر وار کریں: کلک یا J','PUKUL boneka: klik atau J','SCHLAG die Puppe: Klick oder J'],
+['Tap HIT to attack the dummy','点“攻击”打木桩','पुतले पर वार के लिए HIT टैप करें','Toca GOLPE para atacar al muñeco','Touche COUP pour frapper le mannequin','المس ضرب لمهاجمة الدمية','ডামিতে আঘাত করতে HIT চাপুন','Toque GOLPE para atacar o boneco','Нажмите УДАР по манекену','پتلے پر وار کے لیے HIT ٹیپ کریں','Ketuk PUKUL untuk menyerang boneka','Tippe SCHLAG auf die Puppe'],
+['Keep hitting! The more damage %, the farther it flies','继续打！伤害%越高，飞得越远','वार करते रहो! जितना ज़्यादा नुकसान %, उतना दूर उड़ेगा','¡Sigue! Cuanto más daño %, más lejos vuela','Continue ! Plus les dégâts % sont hauts, plus il vole loin','واصل الضرب! كلما زادت نسبة الضرر طار أبعد','মারতে থাকুন! যত বেশি ক্ষতি %, তত দূরে ওড়ে','Continue! Quanto mais dano %, mais longe voa','Бейте! Чем больше урон %, тем дальше летит','مارتے رہیں! جتنا زیادہ نقصان %، اتنا دور اڑے گا','Terus pukul! Makin besar kerusakan %, makin jauh terlempar','Weiter! Je mehr Schaden %, desto weiter fliegt er'],
+['GRAPPLE: aim at a post and press E or right-click','钩索：对准柱子，按 E 或右键','हुक: खंभे पर निशाना लगाएँ और E या राइट-क्लिक दबाएँ','GARFIO: apunta a un poste y pulsa E o clic derecho','GRAPPIN : vise un poteau, appuie sur E ou clic droit','الخطّاف: صوّب نحو عمود واضغط E أو النقر الأيمن','হুক: খুঁটির দিকে তাক করে E বা রাইট-ক্লিক','GANCHO: mire num poste e aperte E ou botão direito','КРЮК: целься в столб, нажми E или ПКМ','ہُک: کھمبے پر نشانہ لگائیں اور E یا رائٹ کلک','KAIT: bidik tiang, tekan E atau klik kanan','ENTERHAKEN: auf einen Pfosten zielen, E oder Rechtsklick'],
+['Tap HOOK to grapple a post','点“钩索”抓住柱子','खंभे को पकड़ने के लिए HOOK टैप करें','Toca GARFIO para engancharte a un poste','Touche GRAPPIN pour t’accrocher','المس الخطّاف للتعلق بعمود','খুঁটি ধরতে HOOK চাপুন','Toque GANCHO para se prender','Нажмите КРЮК, чтобы зацепиться','کھمبا پکڑنے کے لیے HOOK ٹیپ کریں','Ketuk KAIT untuk meraih tiang','Tippe HAKEN, um dich festzuhaken'],
+['Grab the gift box, then press Q to use it','拿到礼盒，按 Q 使用','गिफ़्ट बॉक्स उठाएँ, फिर Q दबाकर इस्तेमाल करें','Coge la caja y pulsa Q para usarla','Prends le cadeau puis appuie sur Q','التقط الصندوق ثم اضغط Q لاستخدامه','গিফট বক্স নিয়ে Q চাপুন','Pegue a caixa e aperte Q para usar','Возьмите подарок и нажмите Q','گفٹ باکس اٹھائیں، پھر Q دبائیں','Ambil kotak hadiah, tekan Q untuk pakai','Schnapp die Box, dann Q zum Benutzen'],
+['Grab the gift box, then tap ITEM','拿到礼盒，点“道具”','गिफ़्ट बॉक्स उठाएँ, फिर ITEM टैप करें','Coge la caja y toca OBJETO','Prends le cadeau puis touche OBJET','التقط الصندوق ثم المس العنصر','গিফট বক্স নিয়ে ITEM চাপুন','Pegue a caixa e toque ITEM','Возьмите подарок и нажмите ПРЕДМЕТ','گفٹ باکس اٹھائیں، پھر ITEM ٹیپ کریں','Ambil kotak hadiah, ketuk ITEM','Schnapp die Box, dann ITEM tippen'],
+['Now knock the dummy OFF THE EDGE to win!','现在把木桩打下擂台就赢了！','अब पुतले को किनारे से गिराकर जीतें!','¡Ahora tira al muñeco del borde para ganar!','Envoie maintenant le mannequin dans le vide pour gagner !','الآن أسقط الدمية من الحافة لتفوز!','এবার ডামিকে কিনারা থেকে ফেলে জিতুন!','Agora derrube o boneco da borda para vencer!','Теперь сбросьте манекен с края!','اب پتلے کو کنارے سے گرا کر جیتیں!','Sekarang jatuhkan boneka dari tepi untuk menang!','Jetzt die Puppe vom Rand hauen!'],
+['That is you!','这是你！','यह आप हैं!','¡Eres tú!','C’est toi !','هذا أنت!','এটা আপনি!','Esse é você!','Это вы!','یہ آپ ہیں!','Itu kamu!','Das bist du!'],
+['Tip: your fighter has its own weapon and special. Pick it on the fighter screen.','提示：每个战士有自己的武器和必杀，在战士界面选择。','टिप: हर लड़ाके का अपना हथियार और विशेष वार है। लड़ाका स्क्रीन पर चुनें।','Consejo: cada luchador tiene arma y especial propios. Elígelo en su pantalla.','Astuce : chaque combattant a son arme et son spécial. Choisis-le à l’écran des combattants.','نصيحة: لكل مقاتل سلاحه وقدرته. اخترهما من شاشة المقاتل.','টিপ: প্রতিটি যোদ্ধার নিজস্ব অস্ত্র ও বিশেষ আছে। যোদ্ধা স্ক্রিনে বাছুন।','Dica: cada lutador tem arma e especial próprios. Escolha na tela de lutadores.','Совет: у каждого бойца своё оружие и умение. Выберите его на экране бойцов.','مشورہ: ہر جنگجو کا اپنا ہتھیار اور خاص وار ہے۔ جنگجو اسکرین پر چنیں۔','Tips: tiap petarung punya senjata dan jurus sendiri. Pilih di layar petarung.','Tipp: Jeder Kämpfer hat eigene Waffe und Spezial. Wähl ihn im Kämpfer-Menü.']
+);
+
+// translations part 3: controls page, special + item descriptions, voice and safety
+TR_ROWS.push(
+['move','移动','चलना','moverse','bouger','حركة','চলা','mover','движение','حرکت','gerak','bewegen'],
+['run','奔跑','दौड़ना','correr','courir','ركض','দৌড়ানো','correr','бег','دوڑنا','lari','rennen'],
+['roll (you cannot be hit while rolling)','翻滚（翻滚时打不到你）','लुढ़कना (लुढ़कते समय वार नहीं लगता)','rodar (no te pueden golpear)','roulade (intouchable en roulant)','تدحرج (لا يمكن ضربك)','গড়ান (গড়ানোর সময় আঘাত লাগে না)','rolar (não dá para te acertar)','перекат (во время него не попасть)','لڑھکنا (اس دوران وار نہیں لگتا)','guling (tak bisa dipukul)','rollen (dabei unverwundbar)'],
+['your weapon (hold to keep swinging)','你的武器（按住连续挥击）','आपका हथियार (दबाए रखें)','tu arma (mantén para seguir)','ton arme (maintiens pour enchaîner)','سلاحك (اضغط باستمرار)','আপনার অস্ত্র (ধরে রাখুন)','sua arma (segure para continuar)','оружие (удерживайте)','آپ کا ہتھیار (دبائے رکھیں)','senjata (tahan untuk terus)','deine Waffe (halten für Serie)'],
+['second weapon (spear or bow)','副武器（长矛或弓）','दूसरा हथियार (भाला या धनुष)','segunda arma (lanza o arco)','2e arme (lance ou arc)','السلاح الثاني (رمح أو قوس)','দ্বিতীয় অস্ত্র (বর্শা বা ধনুক)','segunda arma (lança ou arco)','второе оружие (копьё или лук)','دوسرا ہتھیار (نیزہ یا کمان)','senjata kedua (tombak/busur)','Zweitwaffe (Speer oder Bogen)'],
+['second weapon','副武器','दूसरा हथियार','segunda arma','2e arme','السلاح الثاني','দ্বিতীয় অস্ত্র','segunda arma','второе оружие','دوسرا ہتھیار','senjata kedua','Zweitwaffe'],
+['your weapon','你的武器','आपका हथियार','tu arma','ton arme','سلاحك','আপনার অস্ত্র','sua arma','ваше оружие','آپ کا ہتھیار','senjatamu','deine Waffe'],
+['grapple hook','钩索','ग्रैपल हुक','garfio','grappin','خطّاف','গ্র্যাপল হুক','gancho','крюк','ہُک','kait','Enterhaken'],
+['grapple','钩索','हुक','garfio','grappin','خطّاف','হুক','gancho','крюк','ہُک','kait','Enterhaken'],
+['special attack','必杀技','विशेष वार','ataque especial','attaque spéciale','هجوم خاص','বিশেষ আক্রমণ','ataque especial','особая атака','خاص وار','serangan khusus','Spezialangriff'],
+['use your item','使用道具','आइटम इस्तेमाल करें','usa tu objeto','utilise ton objet','استخدم عنصرك','আইটেম ব্যবহার করুন','use seu item','использовать предмет','آئٹم استعمال کریں','pakai itemmu','Item benutzen'],
+['taunt','嘲讽','चिढ़ाना','burlarse','provoquer','سخرية','টিটকারি','provocar','дразнить','چڑانا','mengejek','spotten'],
+['aim','瞄准','निशाना','apuntar','viser','تصويب','তাক','mirar','прицел','نشانہ','bidik','zielen'],
+['pause','暂停','रोकें','pausa','pause','إيقاف مؤقت','বিরতি','pausar','пауза','وقفہ','jeda','Pause'],
+['sound on / off','声音 开 / 关','आवाज़ चालू / बंद','sonido sí / no','son oui / non','الصوت تشغيل / إيقاف','শব্দ চালু / বন্ধ','som ligar / desligar','звук вкл / выкл','آواز آن / آف','suara hidup / mati','Ton an / aus'],
+['mute / unmute mic (friends rooms)','静音 / 取消静音麦克风（好友房间）','माइक म्यूट / अनम्यूट (दोस्तों के रूम)','silenciar / activar micro (salas de amigos)','couper / activer le micro (salons d’amis)','كتم / تشغيل الميكروفون (غرف الأصدقاء)','মাইক মিউট / আনমিউট (বন্ধুদের রুম)','silenciar / ativar microfone (salas de amigos)','микрофон вкл / выкл (комнаты друзей)','مائیک خاموش / آن (دوستوں کے کمرے)','bisukan / aktifkan mik (ruang teman)','Mikro stumm / an (Freundesräume)'],
+['LEFT SIDE','屏幕左侧','बायाँ हिस्सा','LADO IZQUIERDO','CÔTÉ GAUCHE','الجانب الأيسر','বাম পাশ','LADO ESQUERDO','ЛЕВЫЙ КРАЙ','بائیں طرف','SISI KIRI','LINKE SEITE'],
+['drag to move','拖动移动','चलने के लिए खींचें','arrastra para moverte','glisse pour bouger','اسحب للتحرك','চলতে টানুন','arraste para mover','тяните для движения','چلنے کے لیے کھینچیں','geser untuk bergerak','ziehen zum Bewegen'],
+['HIT','攻击','वार','GOLPE','COUP','ضرب','আঘাত','GOLPE','УДАР','وار','PUKUL','SCHLAG'],
+['SPEAR / BOW','长矛 / 弓','भाला / धनुष','LANZA / ARCO','LANCE / ARC','رمح / قوس','বর্শা / ধনুক','LANÇA / ARCO','КОПЬЁ / ЛУК','نیزہ / کمان','TOMBAK / BUSUR','SPEER / BOGEN'],
+['SPEAR','长矛','भाला','LANZA','LANCE','رمح','বর্শা','LANÇA','КОПЬЁ','نیزہ','TOMBAK','SPEER'],
+['BOW','弓','धनुष','ARCO','ARC','قوس','ধনুক','ARCO','ЛУК','کمان','BUSUR','BOGEN'],
+['HOOK','钩索','हुक','GARFIO','GRAPPIN','خطّاف','হুক','GANCHO','КРЮК','ہُک','KAIT','HAKEN'],
+['ITEM','道具','आइटम','OBJETO','OBJET','عنصر','আইটেম','ITEM','ПРЕДМЕТ','آئٹم','ITEM','ITEM'],
+['USE','使用','इस्तेमाल','USAR','UTILISER','استخدم','ব্যবহার','USAR','ИСПОЛЬЗ.','استعمال','PAKAI','NUTZEN'],
+['dodge, safe while rolling','闪避，翻滚时无敌','बचाव, लुढ़कते समय सुरक्षित','esquiva, a salvo al rodar','esquive, à l’abri en roulant','تفادٍ، آمن أثناء التدحرج','এড়ানো, গড়ানোর সময় নিরাপদ','desvio, seguro ao rolar','уклонение, при перекате неуязвим','بچاؤ، لڑھکتے وقت محفوظ','menghindar, aman saat guling','Ausweichen, beim Rollen sicher'],
+['dash through enemies','冲过敌人','दुश्मनों के बीच से दौड़ें','embiste a través de enemigos','fonce à travers les ennemis','اندفع عبر الأعداء','শত্রুদের ভেদ করে ছুটুন','avance através dos inimigos','рывок сквозь врагов','دشمنوں کے بیچ سے دوڑیں','menerjang musuh','durch Gegner stürmen'],
+['teleport forward and slash','向前瞬移并斩击','आगे टेलीपोर्ट कर वार','teletransporte y tajo','téléporte-toi et tranche','انتقل للأمام واضرب','সামনে টেলিপোর্ট করে কাটুন','teleporte e golpeie','телепорт вперёд и удар','آگے ٹیلی پورٹ کر کے وار','teleportasi dan tebas','vorwärts teleportieren und schlagen'],
+['teleport somewhere random','随机瞬移','कहीं भी टेलीपोर्ट','teletransporte aleatorio','téléportation au hasard','انتقال عشوائي','যেকোনো জায়গায় টেলিপোর্ট','teleporte aleatório','телепорт в случайное место','کہیں بھی ٹیلی پورٹ','teleportasi acak','zufällig teleportieren'],
+['heal over time','持续回血','धीरे-धीरे ठीक करें','cura con el tiempo','soigne peu à peu','شفاء تدريجي','ধীরে ধীরে সুস্থ','cura com o tempo','лечение со временем','آہستہ آہستہ شفا','pulih perlahan','heilt nach und nach'],
+['heals a little','回复一点','थोड़ा ठीक करता है','cura un poco','soigne un peu','يشفي قليلًا','একটু সারায়','cura um pouco','немного лечит','تھوڑا ٹھیک کرتا ہے','memulihkan sedikit','heilt ein wenig'],
+['heals a lot','回复很多','काफ़ी ठीक करता है','cura mucho','soigne beaucoup','يشفي كثيرًا','অনেক সারায়','cura muito','сильно лечит','کافی ٹھیک کرتا ہے','memulihkan banyak','heilt viel'],
+['hurts nearby enemies and heals you','伤害附近敌人并为你回血','पास के दुश्मनों को चोट, आपको इलाज','daña a los cercanos y te cura','blesse les proches et te soigne','يؤذي الأعداء القريبين ويشفيك','কাছের শত্রুকে আঘাত, আপনাকে সুস্থ','fere os próximos e te cura','ранит рядом и лечит вас','قریبی دشمنوں کو نقصان اور آپ کو شفا','melukai musuh dekat dan memulihkanmu','schadet Nahen und heilt dich'],
+['hit harder for a while','一段时间内攻击更强','कुछ देर ज़्यादा ज़ोर से मारें','golpea más fuerte un rato','frappe plus fort un moment','اضرب أقوى لفترة','কিছুক্ষণ জোরে আঘাত','bata mais forte por um tempo','бейте сильнее какое-то время','کچھ دیر زور سے وار','pukul lebih kuat sesaat','kurz stärker zuschlagen'],
+['faster and stronger for a while','一段时间内更快更强','कुछ देर तेज़ और ताकतवर','más rápido y fuerte un rato','plus rapide et fort un moment','أسرع وأقوى لفترة','কিছুক্ষণ দ্রুত ও শক্তিশালী','mais rápido e forte por um tempo','быстрее и сильнее на время','کچھ دیر تیز اور طاقتور','lebih cepat dan kuat sesaat','kurz schneller und stärker'],
+['run much faster for a while','一段时间内跑得更快','कुछ देर बहुत तेज़ दौड़ें','corre mucho más rápido un rato','cours bien plus vite un moment','اركض أسرع بكثير لفترة','কিছুক্ষণ অনেক দ্রুত দৌড়ান','corra muito mais rápido por um tempo','бегите намного быстрее','کچھ دیر بہت تیز دوڑیں','lari jauh lebih cepat sesaat','kurz viel schneller rennen'],
+['nobody can hurt you for 4 seconds','4秒内无人能伤你','4 सेकंड कोई चोट नहीं पहुँचा सकता','nadie te daña durante 4 segundos','personne ne peut te blesser 4 s','لا أحد يؤذيك لمدة 4 ثوانٍ','৪ সেকেন্ড কেউ আঘাত করতে পারবে না','ninguém te fere por 4 segundos','4 секунды вас не ранить','4 سیکنڈ کوئی نقصان نہیں پہنچا سکتا','tak ada yang bisa melukaimu 4 detik','4 Sekunden unverwundbar'],
+['nobody can touch you for 3 seconds','3秒内无人能碰你','3 सेकंड कोई छू नहीं सकता','nadie te toca durante 3 segundos','personne ne te touche 3 s','لا أحد يلمسك لمدة 3 ثوانٍ','৩ সেকেন্ড কেউ ছুঁতে পারবে না','ninguém te toca por 3 segundos','3 секунды вас не тронуть','3 سیکنڈ کوئی چھو نہیں سکتا','tak ada yang bisa menyentuhmu 3 detik','3 Sekunden unberührbar'],
+['all your cooldowns reset','所有冷却重置','सारे कूलडाउन रीसेट','se reinician tus recargas','tous tes délais sont remis à zéro','تُعاد كل فترات الانتظار','সব কুলডাউন রিসেট','todos os recarregamentos zeram','все откаты сброшены','تمام کول ڈاؤن ری سیٹ','semua cooldown direset','alle Abklingzeiten zurückgesetzt'],
+['back to zero damage','伤害归零','नुकसान शून्य','vuelve a 0 de daño','retour à 0 dégât','يعود الضرر إلى الصفر','ক্ষতি শূন্যে','volta a 0 de dano','урон обнуляется','نقصان صفر','kerusakan kembali nol','Schaden auf null'],
+['everybody comes to you','所有人被拉到你身边','सब आपके पास आ जाते हैं','todos vienen hacia ti','tout le monde vient à toi','الجميع يأتون إليك','সবাই আপনার কাছে আসে','todos vêm até você','все притягиваются к вам','سب آپ کے پاس آ جاتے ہیں','semua datang padamu','alle kommen zu dir'],
+['pulls everyone to you','把所有人拉向你','सबको अपनी ओर खींचता है','atrae a todos hacia ti','attire tout le monde','يسحب الجميع إليك','সবাইকে আপনার কাছে টানে','puxa todos até você','притягивает всех','سب کو اپنی طرف کھینچتا ہے','menarik semua ke arahmu','zieht alle zu dir'],
+['blows everyone away','把所有人吹飞','सबको उड़ा देता है','aparta a todos','souffle tout le monde','يطيّر الجميع','সবাইকে উড়িয়ে দেয়','sopra todos para longe','сдувает всех','سب کو اڑا دیتا ہے','meniup semua menjauh','bläst alle weg'],
+['everyone else slows down','其他人都变慢','बाकी सब धीमे हो जाते हैं','los demás van más lento','les autres ralentissent','يتباطأ الجميع','বাকিরা ধীর হয়ে যায়','os outros ficam lentos','остальные замедляются','باقی سب سست ہو جاتے ہیں','yang lain melambat','alle anderen werden langsam'],
+['everyone else walks backwards','其他人倒着走','बाकी सब उल्टा चलते हैं','los demás caminan hacia atrás','les autres reculent','يمشي الجميع إلى الخلف','বাকিরা উল্টো হাঁটে','os outros andam de costas','остальные идут задом наперёд','باقی سب الٹا چلتے ہیں','yang lain berjalan mundur','alle anderen gehen rückwärts'],
+['everybody swaps places randomly','所有人随机换位置','सब अपनी जगह बदलते हैं','todos cambian de sitio al azar','tout le monde change de place','يتبدل الجميع بشكل عشوائي','সবাই এলোমেলো জায়গা বদলায়','todos trocam de lugar','все меняются местами','سب جگہیں بدلتے ہیں','semua bertukar tempat acak','alle tauschen zufällig die Plätze'],
+['everyone gets a random item','所有人得到随机道具','सबको एक आइटम मिलता है','todos reciben un objeto al azar','tout le monde reçoit un objet','يحصل الجميع على عنصر عشوائي','সবাই একটি আইটেম পায়','todos ganham um item aleatório','все получают предмет','سب کو ایک آئٹم ملتا ہے','semua dapat item acak','alle bekommen ein Item'],
+['a random item right away','立即获得随机道具','तुरंत एक आइटम','un objeto al azar ya','un objet au hasard tout de suite','عنصر عشوائي فورًا','সঙ্গে সঙ্গে একটি আইটেম','um item aleatório já','сразу случайный предмет','فوراً ایک آئٹم','item acak langsung','sofort ein Zufalls-Item'],
+['freezes everyone nearby','冻住附近所有人','पास के सबको जमा देता है','congela a todos cerca','gèle tous les proches','يجمّد كل من حولك','কাছের সবাইকে জমিয়ে দেয়','congela todos por perto','замораживает всех рядом','قریب سب کو جما دیتا ہے','membekukan semua di dekat','friert alle in der Nähe ein'],
+['turns someone into an ice cube','把某人变成冰块','किसी को बर्फ़ का टुकड़ा बना दे','convierte a alguien en hielo','transforme quelqu’un en glaçon','يحوّل أحدهم إلى مكعب ثلج','কাউকে বরফের টুকরো বানায়','transforma alguém em gelo','превращает кого-то в лёд','کسی کو برف کا ٹکڑا بنا دیتا ہے','mengubah seseorang jadi es batu','macht jemanden zum Eiswürfel'],
+['scares everyone nearby stiff','吓得附近的人僵住','पास के सबको डराकर जड़ कर दे','asusta a todos cerca','terrifie tous les proches','يخيف كل من حولك','কাছের সবাইকে ভয় দেখায়','assusta todos por perto','пугает всех рядом','قریب سب کو ڈرا دیتا ہے','menakuti semua di dekat','erschreckt alle in der Nähe'],
+['shoves the nearest enemy far away','把最近的敌人推得老远','सबसे पास के दुश्मन को दूर धकेलता है','empuja lejos al enemigo más cercano','repousse l’ennemi le plus proche','يدفع أقرب عدو بعيدًا','কাছের শত্রুকে দূরে ঠেলে দেয়','empurra o inimigo mais próximo','отбрасывает ближайшего врага','قریبی دشمن کو دور دھکیلتا ہے','mendorong musuh terdekat jauh','schleudert den nächsten Gegner weg'],
+['trade places with the nearest fighter','和最近的战士换位置','सबसे पास के लड़ाके से जगह बदलें','cambia de sitio con el más cercano','échange avec le plus proche','بدّل المكان مع أقرب مقاتل','কাছের যোদ্ধার সাথে জায়গা বদল','troque de lugar com o mais próximo','поменяйтесь местами с ближайшим','قریب ترین جنگجو سے جگہ بدلیں','tukar tempat dengan petarung terdekat','Platz mit dem Nächsten tauschen'],
+['trade places with the farthest enemy','和最远的敌人换位置','सबसे दूर के दुश्मन से जगह बदलें','cambia de sitio con el más lejano','échange avec l’ennemi le plus loin','بدّل المكان مع أبعد عدو','সবচেয়ে দূরের শত্রুর সাথে জায়গা বদল','troque com o inimigo mais distante','поменяйтесь с самым дальним врагом','سب سے دور دشمن سے جگہ بدلیں','tukar tempat dengan musuh terjauh','Platz mit dem fernsten Gegner tauschen'],
+['a free item and a bubble','一个免费道具和一个泡泡','एक मुफ़्त आइटम और बुलबुला','un objeto gratis y una burbuja','un objet gratuit et une bulle','عنصر مجاني وفقاعة','একটি ফ্রি আইটেম ও বুদবুদ','um item grátis e uma bolha','бесплатный предмет и пузырь','ایک مفت آئٹم اور بلبلا','item gratis dan gelembung','ein Gratis-Item und eine Blase'],
+['a strong weapon for 5 hits','5次攻击的强力武器','5 वार के लिए ताकतवर हथियार','un arma fuerte para 5 golpes','une arme forte pour 5 coups','سلاح قوي لـ 5 ضربات','৫ আঘাতের জন্য শক্তিশালী অস্ত্র','arma forte por 5 golpes','мощное оружие на 5 ударов','5 وار کے لیے طاقتور ہتھیار','senjata kuat untuk 5 pukulan','starke Waffe für 5 Treffer'],
+['drops behind you','掉在你身后','आपके पीछे गिरता है','cae detrás de ti','tombe derrière toi','يسقط خلفك','আপনার পিছনে পড়ে','cai atrás de você','падает позади','آپ کے پیچھے گرتا ہے','jatuh di belakangmu','fällt hinter dich'],
+['drops three bombs around you','在你周围放三个炸弹','आपके चारों ओर तीन बम','suelta tres bombas a tu alrededor','pose trois bombes autour de toi','يُسقط ثلاث قنابل حولك','আপনার চারপাশে তিনটি বোমা','solta três bombas ao redor','три бомбы вокруг вас','آپ کے گرد تین بم','menjatuhkan tiga bom di sekitarmu','wirft drei Bomben um dich'],
+['drops three hidden traps','放下三个隐藏陷阱','तीन छिपे जाल बिछाएँ','pone tres trampas ocultas','pose trois pièges cachés','يضع ثلاثة فخاخ مخفية','তিনটি লুকানো ফাঁদ','coloca três armadilhas ocultas','три скрытые ловушки','تین چھپے جال بچھاتا ہے','memasang tiga jebakan tersembunyi','legt drei versteckte Fallen'],
+['hidden, goes off when stepped on','隐藏的，踩到就爆','छिपा है, पैर पड़ते ही फटता है','oculta, explota al pisarla','cachée, explose quand on marche dessus','مخفي، ينفجر عند الدوس عليه','লুকানো, পা পড়লে ফাটে','oculta, explode ao pisar','скрыта, срабатывает при наступании','چھپا ہوا، قدم پڑتے ہی پھٹتا ہے','tersembunyi, meledak saat diinjak','versteckt, geht beim Betreten los'],
+['calls down five strikes on enemies','对敌人降下五次雷击','दुश्मनों पर पाँच वार बरसाएँ','lanza cinco rayos a los enemigos','frappe cinq fois les ennemis','يُنزل خمس ضربات على الأعداء','শত্রুদের উপর পাঁচটি আঘাত','chama cinco raios nos inimigos','пять ударов с неба по врагам','دشمنوں پر پانچ وار برساتا ہے','memanggil lima serangan ke musuh','fünf Blitze auf Gegner'],
+['strikes from above','从天而降','ऊपर से वार','golpea desde arriba','frappe d’en haut','يضرب من الأعلى','উপর থেকে আঘাত','ataca de cima','удар сверху','اوپر سے وار','menyerang dari atas','schlägt von oben zu'],
+['chases the nearest enemy','追击最近的敌人','सबसे पास के दुश्मन का पीछा','persigue al enemigo más cercano','poursuit l’ennemi le plus proche','يطارد أقرب عدو','কাছের শত্রুকে তাড়া করে','persegue o inimigo mais próximo','преследует ближайшего врага','قریبی دشمن کا پیچھا کرتا ہے','mengejar musuh terdekat','verfolgt den nächsten Gegner'],
+['flies straight and goes BOOM','直线飞行然后爆炸','सीधा उड़कर धमाका','vuela recto y hace BUM','vole droit et fait BOUM','يطير مستقيمًا وينفجر','সোজা উড়ে ফাটে','voa reto e faz BUM','летит прямо и взрывается','سیدھا اڑ کر دھماکا','terbang lurus lalu BUM','fliegt gerade und macht BUMM'],
+['a ball of fire that explodes','会爆炸的火球','फटने वाला आग का गोला','una bola de fuego que explota','une boule de feu qui explose','كرة نار تنفجر','ফাটা আগুনের গোলা','uma bola de fogo que explode','огненный шар, взрывается','پھٹنے والا آگ کا گولا','bola api yang meledak','ein explodierender Feuerball'],
+['a ball of power that explodes','会爆炸的能量球','फटने वाला शक्ति का गोला','una bola de poder que explota','une boule d’énergie qui explose','كرة طاقة تنفجر','ফাটা শক্তির গোলা','uma bola de poder que explode','энергетический шар, взрывается','پھٹنے والا طاقت کا گولا','bola energi yang meledak','eine explodierende Energiekugel'],
+['a slow ball that explodes','慢速爆炸球','धीमा फटने वाला गोला','una bola lenta que explota','une boule lente qui explose','كرة بطيئة تنفجر','ধীর ফাটা গোলা','uma bola lenta que explode','медленный взрывной шар','سست پھٹنے والا گولا','bola lambat yang meledak','eine langsame Explosionskugel'],
+['it keeps bouncing','它会一直弹跳','यह उछलता रहता है','sigue rebotando','il continue de rebondir','يستمر في الارتداد','এটা লাফাতে থাকে','continua quicando','продолжает отскакивать','یہ اچھلتا رہتا ہے','terus memantul','es hüpft weiter'],
+['beam on the nearest enemy','射向最近敌人的光束','सबसे पास के दुश्मन पर किरण','rayo al enemigo más cercano','rayon sur l’ennemi le plus proche','شعاع على أقرب عدو','কাছের শত্রুর উপর রশ্মি','raio no inimigo mais próximo','луч в ближайшего врага','قریبی دشمن پر شعاع','sinar ke musuh terdekat','Strahl auf den nächsten Gegner'],
+['a beam on the nearest enemy','射向最近敌人的光束','सबसे पास के दुश्मन पर किरण','un rayo al enemigo más cercano','un rayon sur l’ennemi le plus proche','شعاع على أقرب عدو','কাছের শত্রুর উপর রশ্মি','um raio no inimigo mais próximo','луч в ближайшего врага','قریبی دشمن پر شعاع','sinar ke musuh terdekat','ein Strahl auf den nächsten Gegner'],
+['a long laser, hits the first one','长激光，打中第一个','लंबी लेज़र, पहले को लगती है','un láser largo, golpea al primero','un long laser, touche le premier','ليزر طويل يصيب الأول','লম্বা লেজার, প্রথমজনকে লাগে','um laser longo, acerta o primeiro','длинный лазер, бьёт первого','لمبی لیزر، پہلے کو لگتی ہے','laser panjang, kena yang pertama','langer Laser, trifft den Ersten'],
+['a long shot that hits the first enemy','击中第一个敌人的远程一击','पहले दुश्मन को लगने वाला लंबा वार','un tiro largo al primer enemigo','un long tir sur le premier ennemi','طلقة طويلة تصيب أول عدو','প্রথম শত্রুকে লাগে লম্বা শট','um tiro longo no primeiro inimigo','дальний выстрел в первого врага','پہلے دشمن کو لگنے والا لمبا وار','tembakan jauh ke musuh pertama','weiter Schuss auf den ersten Gegner'],
+['a fast shot','快速一击','तेज़ वार','un tiro rápido','un tir rapide','طلقة سريعة','দ্রুত শট','um tiro rápido','быстрый выстрел','تیز وار','tembakan cepat','ein schneller Schuss'],
+['a burst around you','你周围的一次爆发','आपके चारों ओर धमाका','una explosión a tu alrededor','une explosion autour de toi','انفجار حولك','আপনার চারপাশে বিস্ফোরণ','uma explosão ao redor','взрыв вокруг вас','آپ کے گرد دھماکا','ledakan di sekitarmu','eine Explosion um dich'],
+['a burst all around you','你四周的一次爆发','आपके चारों ओर धमाका','una explosión a tu alrededor','une explosion tout autour','انفجار في كل اتجاه','চারদিকে বিস্ফোরণ','uma explosão ao redor','взрыв во все стороны','ہر طرف دھماکا','ledakan ke segala arah','Explosion rundherum'],
+['a burst of flames in front','前方喷出火焰','सामने आग की लपटें','una llamarada al frente','un jet de flammes devant','دفقة لهب أمامك','সামনে আগুনের ঝলক','uma rajada de fogo à frente','струя пламени впереди','سامنے آگ کی لپٹیں','semburan api di depan','Flammenstoß nach vorn'],
+['whirl that hits everyone close','击中身边所有人的旋风','पास के सबको लगने वाला चक्कर','torbellino que golpea a los cercanos','tourbillon qui frappe les proches','دوّامة تصيب كل القريبين','কাছের সবাইকে লাগে ঘূর্ণি','redemoinho que acerta os próximos','вихрь по всем рядом','قریب سب کو لگنے والا بھنور','pusaran yang kena semua dekat','Wirbel trifft alle in der Nähe'],
+['jumps between up to three enemies','在最多三个敌人之间跳跃','तीन दुश्मनों तक के बीच कूदता है','salta entre hasta tres enemigos','saute entre trois ennemis','يقفز بين ثلاثة أعداء','তিন শত্রু পর্যন্ত লাফিয়ে যায়','pula entre até três inimigos','перескакивает на трёх врагов','تین دشمنوں تک کے بیچ کودتا ہے','melompat antar tiga musuh','springt zwischen drei Gegnern'],
+['zaps up to three fighters','电击最多三个战士','तीन लड़ाकों तक को झटका','electrocuta hasta tres luchadores','électrocute trois combattants','يصعق ثلاثة مقاتلين','তিন যোদ্ধাকে শক','eletrocuta até três lutadores','бьёт током троих','تین جنگجوؤں کو جھٹکا','menyetrum tiga petarung','schockt bis zu drei Kämpfer'],
+['quick punches, big last one','连续快拳，最后一拳最重','तेज़ घूँसे, आख़िरी बड़ा','golpes rápidos, el último fuerte','coups rapides, le dernier est gros','لكمات سريعة والأخيرة كبيرة','দ্রুত ঘুষি, শেষটা বড়','socos rápidos, o último forte','быстрые удары, последний мощный','تیز مکے، آخری بڑا','pukulan cepat, terakhir besar','schnelle Schläge, der letzte groß'],
+['super fast flurry','超快连击','बेहद तेज़ बौछार','ráfaga superrápida','rafale ultra rapide','سيل سريع جدًا','অতি দ্রুত ঝাপটা','rajada super rápida','сверхбыстрая серия','بہت تیز بوچھاڑ','rentetan super cepat','superschnelle Salve'],
+['3-hit combo','三连击','3-वार कॉम्बो','combo de 3 golpes','combo en 3 coups','ثلاث ضربات متتالية','৩-আঘাতের কম্বো','combo de 3 golpes','комбо из 3 ударов','3 وار کا کومبو','kombo 3 pukulan','3er-Kombo'],
+['3 huge squeaky swings','3次巨大的吱吱挥击','3 विशाल चीं-चीं वार','3 enormes golpes chillones','3 énormes coups couinants','3 ضربات ضخمة صارخة','৩টি বিশাল কিচকিচে আঘাত','3 golpes enormes e guinchantes','3 огромных писклявых удара','3 بڑے چوں چوں وار','3 ayunan besar berdecit','3 riesige quietschende Schwünge'],
+['long poke','长距离突刺','लंबा वार','estocada larga','longue pique','طعنة طويلة','লম্বা খোঁচা','estocada longa','длинный выпад','لمبا وار','tusukan panjang','langer Stich'],
+['slow, huge knockback','慢但击退很强','धीमा, बहुत ज़ोरदार धक्का','lento, retroceso enorme','lent, énorme recul','بطيء، دفع هائل','ধীর, বিশাল ধাক্কা','lento, empurrão enorme','медленно, огромный отброс','سست، بہت زور کا دھکا','lambat, dorongan besar','langsam, riesiger Rückstoß'],
+['slow to start, shakes the ground','起手慢，震动大地','धीमी शुरुआत, ज़मीन हिलाता है','lento al empezar, sacude el suelo','lent à démarrer, fait trembler le sol','بطيء البداية يهز الأرض','শুরু ধীর, মাটি কাঁপায়','demora a começar, treme o chão','медленный старт, трясёт землю','دیر سے شروع، زمین ہلاتا ہے','lambat mulai, menggetarkan tanah','langsam, lässt den Boden beben'],
+['shoot arrows','射箭','तीर चलाएँ','dispara flechas','tire des flèches','أطلق السهام','তীর ছুঁড়ুন','atire flechas','стреляйте стрелами','تیر چلائیں','menembak panah','Pfeile schießen'],
+['five shots in a fan','扇形五连射','पंखे में पाँच वार','cinco disparos en abanico','cinq tirs en éventail','خمس طلقات مروحية','পাঁচটি শট পাখার মতো','cinco tiros em leque','пять выстрелов веером','پنکھے کی شکل میں پانچ وار','lima tembakan menyebar','fünf Schüsse im Fächer'],
+['five bolts in a fan','扇形五支弩箭','पंखे में पाँच बोल्ट','cinco virotes en abanico','cinq carreaux en éventail','خمسة سهام مروحية','পাঁচটি বোল্ট পাখার মতো','cinco virotes em leque','пять болтов веером','پنکھے کی شکل میں پانچ بولٹ','lima baut menyebar','fünf Bolzen im Fächer'],
+['three shots in a row','三连发','लगातार तीन वार','tres disparos seguidos','trois tirs de suite','ثلاث طلقات متتالية','পরপর তিনটি শট','três tiros seguidos','три выстрела подряд','لگاتار تین وار','tiga tembakan beruntun','drei Schüsse hintereinander'],
+['leap forward and land hard','向前跃起重重落地','आगे कूदकर ज़ोर से उतरें','salta y aterriza fuerte','bondis et atterris fort','اقفز للأمام واهبط بقوة','সামনে লাফিয়ে জোরে নামুন','pule e aterrisse forte','прыжок вперёд и мощное приземление','آگے کود کر زور سے اتریں','lompat dan mendarat keras','vorspringen und hart landen'],
+['bounds along in leaps','一蹦一跳地前进','छलाँग लगाकर चलता है','avanza a saltos','avance par bonds','يتقدم بقفزات','লাফিয়ে লাফিয়ে চলে','avança aos pulos','движется прыжками','چھلانگیں مار کر چلتا ہے','bergerak dengan lompatan','hüpft voran'],
+['bursts off the mark','起步爆发','शुरुआत में फुर्तीला','arranca con fuerza','démarre en trombe','ينطلق بقوة','শুরুতে ঝড়ের গতি','arranca com tudo','стремительный старт','شروع میں تیز','melesat saat mulai','startet explosiv'],
+['speeds up the longer it runs','越跑越快','जितना दौड़े उतना तेज़','más rápido cuanto más corre','plus il court, plus il va vite','يزداد سرعة كلما ركض','যত দৌড়ায় তত দ্রুত','fica mais rápido ao correr','разгоняется на бегу','جتنا دوڑے اتنا تیز','makin cepat saat berlari','wird beim Rennen schneller'],
+['stops on a dime','说停就停','तुरंत रुक जाता है','frena en seco','s’arrête net','يتوقف فورًا','মুহূর্তে থামে','para na hora','тормозит мгновенно','فوراً رک جاتا ہے','berhenti mendadak','stoppt sofort'],
+['slides when it stops','停下时会滑行','रुकते समय फिसलता है','se desliza al parar','glisse en s’arrêtant','ينزلق عند التوقف','থামার সময় পিছলায়','desliza ao parar','скользит при остановке','رکتے وقت پھسلتا ہے','meluncur saat berhenti','rutscht beim Stoppen'],
+['weaves side to side','左右蛇形移动','दाएँ-बाएँ लहराता है','zigzaguea','zigzague','يتمايل يمينًا ويسارًا','ডানে-বামে দোলে','ziguezagueia','петляет из стороны в сторону','دائیں بائیں لہراتا ہے','berkelok ke samping','weicht seitlich aus'],
+['does nothing. very funny','什么也不做，超好笑','कुछ नहीं करता। बहुत मज़ेदार','no hace nada. muy gracioso','ne fait rien. très drôle','لا يفعل شيئًا. مضحك جدًا','কিছু করে না। খুব মজার','não faz nada. muito engraçado','ничего не делает. очень смешно','کچھ نہیں کرتا۔ بہت مزے کا','tidak melakukan apa-apa. lucu','tut nichts. sehr lustig'],
+['Voice chat is for players aged 18 or older.','语音聊天仅限18岁及以上玩家。','वॉइस चैट 18 या उससे बड़े खिलाड़ियों के लिए है।','El chat de voz es para mayores de 18.','Le chat vocal est réservé aux 18 ans et plus.','الدردشة الصوتية لمن عمره 18 فأكثر.','ভয়েস চ্যাট ১৮+ খেলোয়াড়দের জন্য।','Chat de voz é para maiores de 18.','Голосовой чат — для игроков 18+.','وائس چیٹ 18 یا زیادہ عمر والوں کے لیے ہے۔','Obrolan suara untuk pemain 18+.','Sprachchat nur für Spieler ab 18.'],
+['VOICE CHAT IS 18+','语音聊天限18岁以上','वॉइस चैट 18+ के लिए','CHAT DE VOZ +18','CHAT VOCAL 18+','الدردشة الصوتية +18','ভয়েস চ্যাট ১৮+','CHAT DE VOZ 18+','ГОЛОСОВОЙ ЧАТ 18+','وائس چیٹ 18+','OBROLAN SUARA 18+','SPRACHCHAT AB 18'],
+['MIC','麦克风','माइक','MICRO','MICRO','الميكروفون','মাইক','MICROFONE','МИКРОФОН','مائیک','MIK','MIKRO'],
+['MIC: ON','麦克风：开','माइक: चालू','MICRO: SÍ','MICRO : OUI','الميكروفون: تشغيل','মাইক: চালু','MIC: LIGADO','МИКРОФОН: ВКЛ','مائیک: آن','MIK: HIDUP','MIKRO: AN'],
+['MIC: OFF','麦克风：关','माइक: बंद','MICRO: NO','MICRO : NON','الميكروفون: إيقاف','মাইক: বন্ধ','MIC: DESLIG.','МИКРОФОН: ВЫКЛ','مائیک: آف','MIK: MATI','MIKRO: AUS'],
+['MIC: MUTED','麦克风：静音','माइक: म्यूट','MICRO: SILENCIADO','MICRO : COUPÉ','الميكروفون: مكتوم','মাইক: মিউট','MIC: SILENCIADO','МИКРОФОН: ЗАГЛУШЁН','مائیک: خاموش','MIK: DIBISUKAN','MIKRO: STUMM'],
+['MUTE','静音','म्यूट','SILENCIAR','COUPER','كتم','মিউট','SILENCIAR','ЗАГЛУШИТЬ','خاموش','BISUKAN','STUMM'],
+['UNMUTE','取消静音','अनम्यूट','ACTIVAR','RÉACTIVER','إلغاء الكتم','আনমিউট','ATIVAR','ВКЛЮЧИТЬ','آن کریں','AKTIFKAN','LAUT'],
+['REPORT','举报','रिपोर्ट','DENUNCIAR','SIGNALER','إبلاغ','রিপোর্ট','DENUNCIAR','ЖАЛОБА','رپورٹ','LAPOR','MELDEN'],
+['Reported','已举报','रिपोर्ट किया','Denunciado','Signalé','تم الإبلاغ','রিপোর্ট হয়েছে','Denunciado','Жалоба отправлена','رپورٹ ہو گیا','Dilaporkan','Gemeldet'],
+['CHEATING','作弊','धोखा','TRAMPAS','TRICHE','غش','প্রতারণা','TRAPAÇA','ЧИТЫ','دھوکا','CURANG','BETRUG'],
+['SOMETHING ELSE','其他','कुछ और','OTRA COSA','AUTRE CHOSE','شيء آخر','অন্য কিছু','OUTRA COISA','ДРУГОЕ','کچھ اور','LAINNYA','ETWAS ANDERES'],
+['HARASSMENT / BULLYING','骚扰 / 欺凌','परेशान करना / धमकाना','ACOSO / BULLYING','HARCÈLEMENT','تحرش / تنمر','হয়রানি / বুলিং','ASSÉDIO / BULLYING','ТРАВЛЯ','ہراسانی / دھونس','PELECEHAN / PERUNDUNGAN','MOBBING'],
+['OFFENSIVE VOICE OR WORDS','冒犯性的语音或言语','अपमानजनक आवाज़ या शब्द','VOZ O PALABRAS OFENSIVAS','PAROLES OFFENSANTES','صوت أو كلمات مسيئة','আপত্তিকর কথা বা শব্দ','VOZ OU PALAVRAS OFENSIVAS','ОСКОРБЛЕНИЯ','توہین آمیز آواز یا الفاظ','SUARA ATAU KATA KASAR','BELEIDIGENDE WORTE'],
+['Microphone blocked. Allow it for this site in the browser, then try again.','麦克风被拦截。请在浏览器中允许本网站使用，然后重试。','माइक ब्लॉक है। ब्राउज़र में इस साइट को अनुमति दें, फिर कोशिश करें।','Micrófono bloqueado. Permítelo en el navegador y reinténtalo.','Micro bloqué. Autorise-le dans le navigateur puis réessaie.','الميكروفون محظور. اسمح به في المتصفح ثم أعد المحاولة.','মাইক ব্লক। ব্রাউজারে অনুমতি দিন, তারপর আবার চেষ্টা করুন।','Microfone bloqueado. Permita no navegador e tente de novo.','Микрофон заблокирован. Разрешите его в браузере и повторите.','مائیک بلاک ہے۔ براؤزر میں اجازت دیں اور دوبارہ کوشش کریں۔','Mikrofon diblokir. Izinkan di browser lalu coba lagi.','Mikrofon blockiert. Im Browser erlauben und nochmal versuchen.']
+);
+
+// translations part 4: HUD words with names in them, account messages, fighter descriptions
+TR_ROWS.push(
+[' WINS!',' 获胜！',' जीत गया!',' ¡GANA!',' GAGNE !',' يفوز!',' জিতেছে!',' VENCE!',' ПОБЕДИЛ!',' جیت گیا!',' MENANG!',' GEWINNT!'],
+[' WINS',' 获胜',' जीता',' GANA',' GAGNE',' فاز',' জিতেছে',' VENCE',' ПОБЕДА',' جیتا',' MENANG',' GEWINNT'],
+[' IS OUT!',' 出局了！',' बाहर हो गया!',' ESTÁ FUERA!',' EST ÉLIMINÉ !',' خرج!',' আউট!',' SAIU!',' ВЫБЫЛ!',' آؤٹ!',' KALAH!',' IST RAUS!'],
+[' left the game',' 离开了游戏',' ने खेल छोड़ा',' salió de la partida',' a quitté la partie',' غادر اللعبة',' খেলা ছেড়েছে',' saiu do jogo',' вышел из игры',' نے کھیل چھوڑ دیا',' keluar dari game',' hat das Spiel verlassen'],
+[' invited you to play!',' 邀请你一起玩！',' ने आपको खेलने बुलाया!',' te invitó a jugar!',' t’invite à jouer !',' دعاك للعب!',' আপনাকে খেলতে ডেকেছে!',' convidou você para jogar!',' зовёт вас играть!',' نے آپ کو کھیلنے بلایا!',' mengajakmu main!',' lädt dich zum Spielen ein!'],
+['Starting in ','将在 ','शुरू होगा ','Empieza en ','Début dans ','يبدأ خلال ','শুরু হবে ','Começa em ','Старт через ','شروع ہوگا ','Mulai dalam ','Start in '],
+['Waiting for players ','等待玩家 ','खिलाड़ियों का इंतज़ार ','Esperando jugadores ','En attente de joueurs ','بانتظار اللاعبين ','খেলোয়াড়ের অপেক্ষা ','Esperando jogadores ','Ждём игроков ','کھلاڑیوں کا انتظار ','Menunggu pemain ','Warte auf Spieler '],
+['SEARCHING FOR ','正在寻找 ','खोज रहे हैं ','BUSCANDO ','RECHERCHE ','جارٍ البحث عن ','খোঁজা হচ্ছে ','PROCURANDO ','ПОИСК ','تلاش جاری ','MENCARI ','SUCHE '],
+['Invite sent to ','邀请已发送给 ','इनवाइट भेजा: ','Invitación enviada a ','Invitation envoyée à ','تم إرسال الدعوة إلى ','আমন্ত্রণ পাঠানো হয়েছে: ','Convite enviado para ','Приглашение отправлено: ','دعوت بھیجی گئی: ','Undangan dikirim ke ','Einladung gesendet an '],
+['Request sent to ','好友请求已发送给 ','अनुरोध भेजा: ','Solicitud enviada a ','Demande envoyée à ','تم إرسال الطلب إلى ','অনুরোধ পাঠানো হয়েছে: ','Pedido enviado para ','Запрос отправлен: ','درخواست بھیجی گئی: ','Permintaan dikirim ke ','Anfrage gesendet an '],
+['YOU','你','आप','TÚ','TOI','أنت','আপনি','VOCÊ','ТЫ','آپ','KAMU','DU'],
+['OUT','出局','बाहर','FUERA','ÉLIMINÉ','خارج','আউট','FORA','ВЫБЫЛ','آؤٹ','KALAH','RAUS'],
+['KO RACE','击倒竞赛','KO दौड़','CARRERA DE KO','COURSE AUX KO','سباق الضربات القاضية','কেও রেস','CORRIDA DE KO','ГОНКА НОКАУТОВ','کے او ریس','ADU KO','KO-RENNEN'],
+['Something went wrong','出错了','कुछ गड़बड़ हो गई','Algo salió mal','Un problème est survenu','حدث خطأ ما','কিছু ভুল হয়েছে','Algo deu errado','Что-то пошло не так','کچھ غلط ہو گیا','Terjadi kesalahan','Etwas ist schiefgelaufen'],
+['Sending...','发送中…','भेज रहे हैं…','Enviando…','Envoi…','جارٍ الإرسال…','পাঠানো হচ্ছে…','Enviando…','Отправка…','بھیج رہے ہیں…','Mengirim…','Sende…'],
+['Searching again...','重新搜索中…','फिर खोज रहे हैं…','Buscando otra vez…','Nouvelle recherche…','البحث مجددًا…','আবার খোঁজা হচ্ছে…','Procurando de novo…','Ищем снова…','دوبارہ تلاش…','Mencari lagi…','Suche erneut…'],
+['The match fell through. Search again.','对局没成。请重新搜索。','मैच नहीं बना। फिर खोजें।','La partida se canceló. Busca otra vez.','Le match a échoué. Recherche à nouveau.','فشلت المباراة. ابحث مجددًا.','ম্যাচ হয়নি। আবার খুঁজুন।','A partida falhou. Procure de novo.','Матч сорвался. Ищите снова.','میچ نہیں بنا۔ دوبارہ تلاش کریں۔','Match batal. Cari lagi.','Spiel geplatzt. Such nochmal.'],
+['Could not make the match.','无法创建对局。','मैच नहीं बन पाया।','No se pudo crear la partida.','Impossible de créer le match.','تعذّر إنشاء المباراة.','ম্যাচ বানানো যায়নি।','Não foi possível criar a partida.','Не удалось создать матч.','میچ نہیں بن سکا۔','Gagal membuat match.','Spiel konnte nicht erstellt werden.'],
+['Wrong name or password','名字或密码错误','नाम या पासवर्ड गलत','Nombre o contraseña incorrectos','Nom ou mot de passe incorrect','اسم أو كلمة مرور خاطئة','নাম বা পাসওয়ার্ড ভুল','Nome ou senha incorretos','Неверное имя или пароль','نام یا پاس ورڈ غلط','Nama atau kata sandi salah','Name oder Passwort falsch'],
+['That name is already taken','这个名字已被占用','यह नाम पहले से लिया हुआ है','Ese nombre ya está en uso','Ce nom est déjà pris','هذا الاسم مأخوذ','এই নামটি নেওয়া হয়ে গেছে','Esse nome já está em uso','Это имя уже занято','یہ نام پہلے سے لیا ہوا ہے','Nama itu sudah dipakai','Dieser Name ist vergeben'],
+['Password: at least 6 characters','密码：至少6个字符','पासवर्ड: कम से कम 6 अक्षर','Contraseña: mínimo 6 caracteres','Mot de passe : 6 caractères minimum','كلمة المرور: 6 أحرف على الأقل','পাসওয়ার্ড: কমপক্ষে ৬ অক্ষর','Senha: pelo menos 6 caracteres','Пароль: не менее 6 символов','پاس ورڈ: کم از کم 6 حروف','Kata sandi: minimal 6 karakter','Passwort: mindestens 6 Zeichen'],
+['Please wait a minute before making another account','请等一分钟再创建新账号','दूसरा खाता बनाने से पहले एक मिनट रुकें','Espera un minuto antes de crear otra cuenta','Attends une minute avant de créer un autre compte','انتظر دقيقة قبل إنشاء حساب آخر','আরেকটি অ্যাকাউন্টের আগে এক মিনিট অপেক্ষা করুন','Espere um minuto antes de criar outra conta','Подождите минуту перед новым аккаунтом','دوسرا اکاؤنٹ بنانے سے پہلے ایک منٹ رکیں','Tunggu semenit sebelum membuat akun lain','Warte eine Minute vor dem nächsten Konto'],
+['Could not make the account. Try another name.','无法创建账号，请换个名字。','खाता नहीं बन पाया। दूसरा नाम आज़माएँ।','No se pudo crear la cuenta. Prueba otro nombre.','Compte impossible à créer. Essaie un autre nom.','تعذّر إنشاء الحساب. جرّب اسمًا آخر.','অ্যাকাউন্ট হয়নি। অন্য নাম চেষ্টা করুন।','Não foi possível criar a conta. Tente outro nome.','Не удалось создать аккаунт. Другое имя?','اکاؤنٹ نہیں بن سکا۔ دوسرا نام آزمائیں۔','Gagal membuat akun. Coba nama lain.','Konto nicht erstellt. Anderer Name?'],
+['Please tick the box to accept the Privacy Policy','请勾选同意隐私政策','गोपनीयता नीति स्वीकार करने के लिए बॉक्स चुनें','Marca la casilla para aceptar la Política de Privacidad','Coche la case pour accepter la politique de confidentialité','ضع علامة لقبول سياسة الخصوصية','গোপনীয়তা নীতি মানতে বাক্সে টিক দিন','Marque a caixa para aceitar a Política de Privacidade','Отметьте согласие с Политикой конфиденциальности','پرائیویسی پالیسی قبول کرنے کے لیے خانے پر نشان لگائیں','Centang kotak untuk menerima Kebijakan Privasi','Haken setzen, um die Datenschutzerklärung zu akzeptieren'],
+['I accept the Privacy Policy (needed to make an account)','我接受隐私政策（创建账号需要）','मैं गोपनीयता नीति मानता हूँ (खाते के लिए ज़रूरी)','Acepto la Política de Privacidad (necesaria para la cuenta)','J’accepte la politique de confidentialité (requise)','أوافق على سياسة الخصوصية (مطلوبة للحساب)','আমি গোপনীয়তা নীতি মানছি (অ্যাকাউন্টের জন্য দরকার)','Aceito a Política de Privacidade (necessária para a conta)','Принимаю Политику конфиденциальности (нужно для аккаунта)','میں پرائیویسی پالیسی قبول کرتا ہوں (اکاؤنٹ کے لیے ضروری)','Saya setuju Kebijakan Privasi (wajib untuk akun)','Ich akzeptiere die Datenschutzerklärung (nötig für ein Konto)'],
+['tap to type your name','点击输入名字','नाम लिखने के लिए टैप करें','toca para escribir tu nombre','touche pour écrire ton nom','المس لكتابة اسمك','নাম লিখতে ট্যাপ করুন','toque para digitar seu nome','нажмите, чтобы ввести имя','نام لکھنے کے لیے ٹیپ کریں','ketuk untuk mengetik nama','tippen, um den Namen einzugeben'],
+['tap to type your password','点击输入密码','पासवर्ड लिखने के लिए टैप करें','toca para escribir tu contraseña','touche pour écrire ton mot de passe','المس لكتابة كلمة المرور','পাসওয়ার্ড লিখতে ট্যাপ করুন','toque para digitar a senha','нажмите, чтобы ввести пароль','پاس ورڈ لکھنے کے لیے ٹیپ کریں','ketuk untuk mengetik kata sandi','tippen, um das Passwort einzugeben'],
+['Your Dead Drop account works here too. No email needed.','你的 Dead Drop 账号在这里同样可用，无需邮箱。','आपका Dead Drop खाता यहाँ भी चलता है। ईमेल नहीं चाहिए।','Tu cuenta de Dead Drop también funciona aquí. Sin correo.','Ton compte Dead Drop marche ici aussi. Pas d’e-mail.','حساب Dead Drop يعمل هنا أيضًا. بلا بريد إلكتروني.','আপনার Dead Drop অ্যাকাউন্ট এখানেও চলে। ইমেইল লাগবে না।','Sua conta Dead Drop também funciona aqui. Sem e-mail.','Аккаунт Dead Drop работает и здесь. Почта не нужна.','آپ کا Dead Drop اکاؤنٹ یہاں بھی چلتا ہے۔ ای میل نہیں چاہیے۔','Akun Dead Drop-mu juga berlaku. Tanpa email.','Dein Dead-Drop-Konto gilt auch hier. Keine E-Mail nötig.'],
+['CREATE','创建','बनाएँ','CREAR','CRÉER','إنشاء','তৈরি করুন','CRIAR','СОЗДАТЬ','بنائیں','BUAT','ERSTELLEN'],
+['To install on iPhone / iPad:','在 iPhone / iPad 上安装：','iPhone / iPad पर इंस्टॉल करने के लिए:','Para instalar en iPhone / iPad:','Pour installer sur iPhone / iPad :','للتثبيت على iPhone / iPad:','iPhone / iPad-এ ইনস্টল করতে:','Para instalar no iPhone / iPad:','Установка на iPhone / iPad:','iPhone / iPad پر انسٹال کرنے کے لیے:','Untuk memasang di iPhone / iPad:','Installieren auf iPhone / iPad:'],
+['tap the Share button, then','点“分享”按钮，然后','शेयर बटन दबाएँ, फिर','toca Compartir y luego','touche Partager, puis','المس زر المشاركة ثم','শেয়ার বোতাম চাপুন, তারপর','toque em Compartilhar e depois','нажмите «Поделиться», затем','شیئر بٹن دبائیں، پھر','ketuk Bagikan, lalu','tippe auf Teilen, dann'],
+['"Add to Home Screen"','“添加到主屏幕”','“होम स्क्रीन पर जोड़ें”','«Añadir a pantalla de inicio»','« Sur l’écran d’accueil »','«إضافة إلى الشاشة الرئيسية»','“হোম স্ক্রিনে যোগ করুন”','“Adicionar à Tela de Início”','«На экран Домой»','“ہوم اسکرین میں شامل کریں”','“Tambahkan ke Layar Utama”','„Zum Home-Bildschirm“'],
+['The all-rounder','全能型','ऑल-राउंडर','El todoterreno','Le polyvalent','متعدد المواهب','অলরাউন্ডার','O completo','Универсал','ہمہ فن مولا','Serba bisa','Der Allrounder'],
+['Big and heavy. Hard to knock off.','又大又重，很难打飞。','बड़ा और भारी। गिराना मुश्किल।','Grande y pesado. Difícil de tirar.','Grand et lourd. Dur à faire tomber.','كبير وثقيل. يصعب إسقاطه.','বড় ও ভারী। ফেলা কঠিন।','Grande e pesado. Difícil de derrubar.','Большой и тяжёлый. Трудно сбросить.','بڑا اور بھاری۔ گرانا مشکل۔','Besar dan berat. Sulit dijatuhkan.','Groß und schwer. Schwer runterzuhauen.'],
+['Fast and floaty. Hit her and she flies.','又快又轻，一打就飞。','तेज़ और हल्की। मारो तो उड़ जाती है।','Rápida y ligera. La golpeas y vuela.','Rapide et légère. Un coup et elle s’envole.','سريعة وخفيفة. اضربها فتطير.','দ্রুত ও হালকা। মারলেই উড়ে যায়।','Rápida e leve. Bateu, ela voa.','Быстрая и лёгкая. Ударишь — улетит.','تیز اور ہلکی۔ مارو تو اڑ جاتی ہے۔','Cepat dan ringan. Dipukul langsung terbang.','Schnell und leicht. Ein Schlag, und sie fliegt.'],
+['Fast and shocking.','又快又带电。','तेज़ और झटके वाला।','Rápido y electrizante.','Rapide et électrisant.','سريع ومصعق.','দ্রুত ও শক-দেওয়া।','Rápido e chocante.','Быстрый и бьёт током.','تیز اور جھٹکے والا۔','Cepat dan menyengat.','Schnell und elektrisierend.'],
+['Grapple queen. Long, fast hook.','钩索女王，钩得又长又快。','ग्रैपल की रानी। लंबा, तेज़ हुक।','Reina del garfio. Largo y rápido.','Reine du grappin. Long et rapide.','ملكة الخطّاف. طويل وسريع.','হুকের রানি। লম্বা, দ্রুত।','Rainha do gancho. Longo e rápido.','Королева крюка. Длинный и быстрый.','ہُک کی ملکہ۔ لمبا اور تیز۔','Ratu kait. Panjang dan cepat.','Hakenkönigin. Lang und schnell.'],
+['Hits like a truck.','力道像卡车一样。','ट्रक जैसा वार।','Golpea como un camión.','Frappe comme un camion.','يضرب كالشاحنة.','ট্রাকের মতো আঘাত।','Bate como um caminhão.','Бьёт как грузовик.','ٹرک کی طرح وار کرتا ہے۔','Pukulannya seperti truk.','Schlägt wie ein Lkw.'],
+['Hot head. Breathes fire.','火爆脾气，会喷火。','गर्म दिमाग़। आग उगलता है।','Cabeza caliente. Escupe fuego.','Tête brûlée. Crache du feu.','سريع الغضب. ينفث النار.','গরম মাথা। আগুন ছোড়ে।','Esquentado. Cospe fogo.','Вспыльчивый. Дышит огнём.','گرم مزاج۔ آگ اگلتا ہے۔','Pemarah. Menyemburkan api.','Hitzkopf. Spuckt Feuer.'],
+['Cat. Leaps and pounces.','猫咪，会跳跃扑击。','बिल्ली। छलाँग मारकर झपटती है।','Gato. Salta y se lanza.','Chat. Bondit et saute dessus.','قطة. تقفز وتنقض.','বিড়াল। লাফিয়ে ঝাঁপায়।','Gato. Salta e ataca.','Кот. Прыгает и набрасывается.','بلی۔ چھلانگ مار کر جھپٹتی ہے۔','Kucing. Melompat dan menerkam.','Katze. Springt und stürzt sich drauf.'],
+['Chef of chaos. Mines!','混乱大厨，爱埋地雷！','अराजकता का शेफ़। बारूदी सुरंगें!','Chef del caos. ¡Minas!','Chef du chaos. Des mines !','طاهي الفوضى. ألغام!','বিশৃঙ্খলার শেফ। মাইন!','Chef do caos. Minas!','Шеф хаоса. Мины!','افراتفری کا باورچی۔ بارودی سرنگیں!','Koki kekacauan. Ranjau!','Chaos-Koch. Minen!'],
+['Lucky. Starts a party.','幸运儿，一来就开派对。','भाग्यशाली। पार्टी शुरू करता है।','Con suerte. Empieza la fiesta.','Chanceux. Lance la fête.','محظوظ. يبدأ الحفلة.','ভাগ্যবান। পার্টি শুরু করে।','Sortudo. Começa a festa.','Везунчик. Начинает вечеринку.','خوش قسمت۔ پارٹی شروع کرتا ہے۔','Beruntung. Memulai pesta.','Glückspilz. Startet die Party.'],
+['Rolls far and often.','翻滚又远又勤。','दूर तक और बार-बार लुढ़कता है।','Rueda lejos y a menudo.','Roule loin et souvent.','يتدحرج بعيدًا وكثيرًا.','দূরে ও ঘন ঘন গড়ায়।','Rola longe e sempre.','Часто и далеко перекатывается.','دور تک اور اکثر لڑھکتا ہے۔','Sering berguling jauh.','Rollt weit und oft.'],
+['Sneaky. Rolls almost non-stop.','狡猾，几乎一直翻滚。','चालाक। लगभग हमेशा लुढ़कता है।','Sigiloso. Rueda casi sin parar.','Sournois. Roule presque sans arrêt.','ماكر. يتدحرج بلا توقف تقريبًا.','চালাক। প্রায় থামে না।','Sorrateiro. Rola quase sem parar.','Хитрый. Почти всегда катится.','چالاک۔ تقریباً مسلسل لڑھکتا ہے۔','Licik. Hampir terus berguling.','Hinterhältig. Rollt fast ohne Pause.'],
+['Spooky. Scares everyone.','阴森森，吓所有人。','डरावना। सबको डराता है।','Escalofriante. Asusta a todos.','Effrayant. Fait peur à tous.','مخيف. يخيف الجميع.','ভুতুড়ে। সবাইকে ভয় দেখায়।','Assustador. Assusta todos.','Жутковатый. Пугает всех.','ڈراؤنا۔ سب کو ڈراتا ہے۔','Seram. Menakuti semua.','Gruselig. Erschreckt alle.'],
+['Strong, steady, long grapple.','强壮稳健，钩索很长。','मज़बूत, स्थिर, लंबा हुक।','Fuerte, firme, garfio largo.','Fort, stable, grappin long.','قوي وثابت بخطّاف طويل.','শক্তিশালী, স্থির, লম্বা হুক।','Forte, firme, gancho longo.','Сильный, устойчивый, длинный крюк.','مضبوط، مستحکم، لمبا ہُک۔','Kuat, mantap, kait panjang.','Stark, stabil, langer Haken.'],
+['Wizard of wind.','风之法师。','हवा का जादूगर।','Mago del viento.','Mage du vent.','ساحر الرياح.','বাতাসের জাদুকর।','Mago do vento.','Маг ветра.','ہوا کا جادوگر۔','Penyihir angin.','Windzauberer.'],
+['A walking boulder.','会走路的大石头。','चलता-फिरता पत्थर।','Una roca andante.','Un rocher ambulant.','صخرة تمشي.','হাঁটা পাথর।','Uma pedra ambulante.','Ходячий валун.','چلتا پھرتا پتھر۔','Batu berjalan.','Ein wandelnder Felsbrocken.']
+);
+
+TR_ROWS.push(
+['ONLINE','联网','ऑनलाइन','EN LÍNEA','EN LIGNE','عبر الإنترنت','অনলাইন','ONLINE','ОНЛАЙН','آن لائن','ONLINE','ONLINE'],
+['PLAYER','玩家','खिलाड़ी','JUGADOR','JOUEUR','لاعب','খেলোয়াড়','JOGADOR','ИГРОК','کھلاڑی','PEMAIN','SPIELER'],
+['MOVES','招式','चाल','MOVIMIENTOS','MOUVEMENTS','حركات','চাল','MOVIMENTOS','ДВИЖЕНИЯ','حرکات','GERAKAN','BEWEGUNG'],
+['NEW MAPS','新地图','नए मैप','MAPAS NUEVOS','NOUVELLES CARTES','خرائط جديدة','নতুন ম্যাপ','MAPAS NOVOS','НОВЫЕ КАРТЫ','نئے نقشے','PETA BARU','NEUE KARTEN']
+);
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -2673,7 +3201,8 @@ const keysClear = () => { for (const k in keys) keys[k] = false; joy.id = null; 
 const view = { ox: 0, oy: 0, s: 2 };
 const toStage = (cx, cy) => [(cx * DPR - view.ox) / view.s, (cy * DPR - view.oy) / view.s];
 function tapAt(x, y) { for (let i = hits.length - 1; i >= 0; i--) { const b = hits[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { tone(660, 990, 0.07, 0.12, 'square'); b.fn(); return true; } } return false; }
-const pad = () => ({ atk: { x: innerWidth - 66, y: innerHeight - 84, r: 46 }, spear: { x: innerWidth - 162, y: innerHeight - 52, r: 33 }, roll: { x: innerWidth - 60, y: innerHeight - 188, r: 32 }, hook: { x: innerWidth - 158, y: innerHeight - 146, r: 32 }, item: { x: innerWidth - 252, y: innerHeight - 92, r: 30 }, taunt: { x: innerWidth - 232, y: innerHeight - 190, r: 19 }, special: { x: innerWidth - 168, y: innerHeight - 226, r: 28 } });
+const padBase = () => ({ atk: { x: innerWidth - 66, y: innerHeight - 84, r: 46 }, spear: { x: innerWidth - 162, y: innerHeight - 52, r: 33 }, roll: { x: innerWidth - 60, y: innerHeight - 188, r: 32 }, hook: { x: innerWidth - 158, y: innerHeight - 146, r: 32 }, item: { x: innerWidth - 252, y: innerHeight - 92, r: 30 }, taunt: { x: innerWidth - 232, y: innerHeight - 190, r: 19 }, special: { x: innerWidth - 168, y: innerHeight - 226, r: 28 } });
+const pad = () => { const p = padBase(), k = SET.tsz; for (const id in p) { const b = p[id]; if (SET.lefty) b.x = innerWidth - b.x; b.r *= k; } return p; };
 function readInput(f) {
   const i_ = f.in; let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
   i_.run = !!(keys.ShiftLeft || keys.ShiftRight);
@@ -2684,7 +3213,7 @@ function readInput(f) {
   if (mouse.down && !f.atk) i_.atk = true;
 }
 addEventListener('keydown', e => {
-  audioStart(); if (CONF.open) { e.preventDefault(); if (e.key === 'Enter') confirmClose(true); else if (e.key === 'Escape') confirmClose(false); return; } if (ASK.open) { e.preventDefault(); askKey(e); return; } const c = e.code; if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
+  audioStart(); if (CONF.open) { e.preventDefault(); if (e.key === 'Enter') confirmClose(true); else if (e.key === 'Escape') confirmClose(false); return; } if (ASK.open) { e.preventDefault(); askKey(e); return; } if (G.scene === 'settings' && SETUI.rebind) { e.preventDefault(); if (e.code !== 'Escape') { SET.binds[SETUI.rebind] = e.code; keyRebuild(); saveSet(); } SETUI.rebind = null; return; } const c = canonKey(e.code); if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
   if (!e.repeat) {
     if (G.scene === 'play') {
       if (replay) { skipReplay(); return; }
@@ -2694,7 +3223,7 @@ addEventListener('keydown', e => {
       if (c === 'Escape' || c === 'KeyP') { G.paused = !G.paused; hits = []; keysClear(); return; }
       if (G.paused) return;
       if (c === 'Space') edge.roll = true; if (c === 'KeyJ') { edge.atk = true; mouse.down = false; } if (c === 'KeyF' || c === 'KeyK') edge.spear = true; if (c === 'KeyE' || c === 'KeyL') edge.hook = true; if (c === 'KeyQ' || c === 'KeyX') edge.item = true; if (c === 'KeyT') edge.taunt = true; if (c === 'KeyZ' || c === 'KeyC') edge.special = true;
-      if (c === 'KeyR' && !BN.role) startStage(stage.i); if (c === 'KeyN') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; }
+      if (c === 'KeyR' && !BN.role) restartMatch(stage.i); if (c === 'KeyN') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; }
     } else if (G.scene === 'title') { if (c === 'Enter' || c === 'Space') { G.scene = 'chars'; hits = []; } }
     else if (G.scene === 'online' || G.scene === 'lobby' || G.scene === 'friends' || G.scene === 'signin') { if (c === 'Escape') { if (G.scene === 'lobby') bnLeave(); if (G.scene === 'queue') { rqCancel(); bnLeave(true); } G.scene = G.scene === 'friends' && BN.joined ? 'lobby' : 'title'; hits = []; } }
     else if (G.scene === 'chars') { if (c === 'ArrowLeft') { G.chr = (G.chr + CHARS.length - 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowRight') { G.chr = (G.chr + 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowUp' || c === 'ArrowDown') { G.main = MAINS[(MAINS.indexOf(G.main) + (c === 'ArrowDown' ? 1 : 3)) % 4]; savePick(); } if (c === 'KeyF') { G.alt = ALTS[(ALTS.indexOf(G.alt) + 1) % 2]; savePick(); } if (c === 'Enter' || c === 'Space') { G.scene = 'select'; hits = []; } if (c === 'Escape') { G.scene = 'title'; hits = []; } }
@@ -2705,7 +3234,7 @@ addEventListener('keydown', e => {
   }
   keys[c] = true;
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => { keys[canonKey(e.code)] = false; keys[e.code] = false; });
 addEventListener('touchend', () => { audioStart(); }, { passive: true }); addEventListener('orientationchange', () => { try { setTimeout(fit, 200); } catch (e) { } });
 addEventListener('blur', () => { keysClear(); if (G.scene === 'play') G.paused = true; });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -2717,7 +3246,7 @@ screenCv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') { if (e.button === 2) edge.hook = true; else { edge.atk = true; mouse.down = true; } return; }
   const p = pad(), on = b => Math.hypot(x - b.x, y - b.y) < b.r + 10;
   if (on(p.atk)) { edge.atk = true; return; } if (on(p.spear)) { edge.spear = true; return; } if (on(p.roll)) { edge.roll = true; return; } if (on(p.hook)) { edge.hook = true; return; } if (on(p.item)) { edge.item = true; return; } if (on(p.taunt)) { edge.taunt = true; return; } if (on(p.special)) { edge.special = true; return; }
-  if (joy.id === null && x < innerWidth * 0.55) { joy.id = e.pointerId; joy.ox = x; joy.oy = y; joy.dx = joy.dy = 0; }
+  if (joy.id === null && (SET.lefty ? x > innerWidth * 0.45 : x < innerWidth * 0.55)) { joy.id = e.pointerId; joy.ox = x; joy.oy = y; joy.dx = joy.dy = 0; }
 });
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = T; } if (e.pointerId !== joy.id) return; let dx = (e.clientX - joy.ox) / 50, dy = (e.clientY - joy.oy) / 50; const l = Math.hypot(dx, dy); if (l > 1.4) { joy.ox += (dx - dx / l * 1.4) * 50; joy.oy += (dy - dy / l * 1.4) * 50; dx *= 1.4 / l; dy *= 1.4 / l; } joy.dx = dx; joy.dy = dy; });
 const lift = e => { if (e.pointerType === 'mouse') mouse.down = false; if (e.pointerId === joy.id) { joy.id = null; joy.dx = joy.dy = 0; } };
@@ -2735,11 +3264,11 @@ function box(x, y, w, h, fill) {
   sx.fillStyle = shade(fill, 1.35); sx.fillRect(x, y, w, 2); sx.fillRect(x, y, 2, h);   // light top and left edge
   sx.fillStyle = shade(fill, 0.62); sx.fillRect(x, y + h - 3, w, 3); sx.fillRect(x + w - 2, y, 2, h);   // dark bottom and right edge
 }
-function write(t, x, y, col, size, align) { size = Math.max(size, 10); sx.textAlign = align || 'center'; sx.textBaseline = 'middle'; sx.font = 'bold ' + size + 'px ' + UIFONT; sx.lineWidth = size < 13 ? 2.4 : size < 20 ? 3 : size / 6; sx.lineJoin = 'round'; sx.strokeStyle = OUT; sx.strokeText(t, x, y); sx.fillStyle = col; sx.fillText(t, x, y); }
+function write(t, x, y, col, size, align) { size = Math.max(size, 10); const en_ = t; t = tr(t); sx.textAlign = align || 'center'; sx.textBaseline = 'middle'; sx.font = 'bold ' + size + 'px ' + UIFONT; if (t !== en_) { const s2 = trFit(en_, t, size); if (s2 !== size) { size = s2; sx.font = 'bold ' + size + 'px ' + UIFONT; } } sx.direction = RTL() ? 'rtl' : 'ltr'; sx.lineWidth = size < 13 ? 2.4 : size < 20 ? 3 : size / 6; sx.lineJoin = 'round'; sx.strokeStyle = OUT; sx.strokeText(t, x, y); sx.fillStyle = col; sx.fillText(t, x, y); }
 function button(x, y, w, h, label, fill, fn, size, textCol) {
   const hot = !touch && T - mouse.used < 8 && mouse.x >= x && mouse.x <= x + w && mouse.y >= y && mouse.y <= y + h; box(x, y, w, h, fill);
   if (hot) { sx.fillStyle = 'rgba(255,255,255,0.22)'; sx.fillRect(x, y, w, h); }
-  size = Math.max(size || 14, 11); sx.textAlign = 'center'; sx.textBaseline = 'middle'; sx.font = 'bold ' + size + 'px ' + UIFONT; while (size > 9 && sx.measureText(label).width > w - 8) { size--; sx.font = 'bold ' + size + 'px ' + UIFONT; }
+  size = Math.max(size || 14, 11); label = tr(label); sx.direction = RTL() ? 'rtl' : 'ltr'; sx.textAlign = 'center'; sx.textBaseline = 'middle'; sx.font = 'bold ' + size + 'px ' + UIFONT; while (size > 9 && sx.measureText(label).width > w - 8) { size--; sx.font = 'bold ' + size + 'px ' + UIFONT; }
   sx.lineWidth = size < 13 ? 2.4 : 3; sx.lineJoin = 'round'; sx.strokeStyle = OUT; sx.strokeText(label, x + w / 2, y + h / 2 + 1); sx.fillStyle = textCol || '#ffffff'; sx.fillText(label, x + w / 2, y + h / 2 + 1); hits.push({ x, y, w, h, fn });
 }
 // the backdrop of every menu: the first arena, blurred and dimmed, with soft drifting light
@@ -2773,14 +3302,14 @@ function titleScreen() {
   { const sh = ((T * 0.45) % 1.6) - 0.3; sx.save(); sx.beginPath(); sx.rect(W / 2 - big * 3, ly0 - big * 0.55 + bob, big * 6, big * 1.1); sx.clip(); sx.fillStyle = 'rgba(255,255,255,0.28)'; sx.translate(W / 2 - big * 3 + sh * big * 6, 0); sx.transform(1, 0, -0.4, 1, 0, 0); sx.fillRect(0, ly0 - big, big * 0.35, big * 2); sx.restore(); }
   write('KNOCK YOUR FRIENDS OFF THE EDGE', W / 2, ly0 + big * 1.72 + bob, '#c9d0ff', Math.max(10, Math.min(15, W / 48)));
   { const bw_ = Math.min(200, (innerWidth - 30) / 2); button(innerWidth / 2 - bw_ - 5, innerHeight - 90, bw_, 48, 'PLAY', '#2c9a50', () => { let seen = true; try { seen = !!localStorage.getItem('dd_brawl_tut'); } catch (e) { } if (!seen) startTutorial(); else { G.scene = 'chars'; hits = []; } }, 20); button(innerWidth / 2 + 5, innerHeight - 90, bw_, 48, 'ONLINE', '#3a5a9a', () => { G.scene = 'online'; BN.err = ''; hits = []; }, 18); }
-  rankBadge(10, 10, Math.min(190, innerWidth * 0.22));
+  rankBadge(10, 10, Math.min(190, innerWidth * 0.22)); button(10, 50, Math.min(190, innerWidth * 0.22), 28, 'SETTINGS', '#3a3f58', () => openSettings('title'), 11);
   if (!CGB && !standalone() && (installEv || isIOS())) { const iw = Math.min(150, innerWidth * 0.22); button(innerWidth - iw - 10, 10, iw, 30, 'INSTALL APP', '#6a4ac8', () => installApp(), 11); }
   if (iosTip && T - iosTip < 9) { const w_ = Math.min(360, innerWidth - 20); box(innerWidth / 2 - w_ / 2, innerHeight * 0.3, w_, 78, '#2a2a5a'); write('To install on iPhone / iPad:', innerWidth / 2, innerHeight * 0.3 + 18, '#ffe04a', 13); write('tap the Share button, then', innerWidth / 2, innerHeight * 0.3 + 40, '#ffffff', 12); write('"Add to Home Screen"', innerWidth / 2, innerHeight * 0.3 + 60, '#ffffff', 12); }
   { const bw_ = Math.min(200, (innerWidth - 30) / 2), by_ = innerHeight - 34; button(CGB ? innerWidth / 2 - bw_ / 2 : innerWidth / 2 - bw_ - 5, by_, bw_, 26, 'HOW TO PLAY', '#3a3f58', () => startTutorial(), 11); if (!CGB) button(innerWidth / 2 + 5, by_, bw_, 26, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') + '  (' + Acct.profile.username + ')' : 'SIGN IN', '#3a3f58', () => { if (Acct.user) { G.scene = 'friends'; hits = []; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 11); }
 }
 function selectScreen() {
   menuBack();
-  write('PICK AN ARENA', innerWidth / 2, 24, '#ffe04a', 22); button(innerWidth - 176, 8, 166, 32, 'LEVEL: ' + DIFFS[G.diff].name, G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => setDiff(G.diff + 1), 12);
+  write('PICK AN ARENA', innerWidth / 2, 24, '#ffe04a', 22); button(10, 8, 150, 32, 'MODE: ' + OFF_MODES[G.offMode | 0].replace('  (6)', ''), G.offMode ? '#a83a8a' : '#3a3f58', () => setOffMode((G.offMode | 0) + 1), 12); button(innerWidth - 176, 8, 166, 32, 'LEVEL: ' + DIFFS[G.diff].name, G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => setDiff(G.diff + 1), 12);
   const cols = innerWidth >= 560 ? 5 : 2, rows = 10 / cols, gap = 12, headH = 46, footH = 62;
   const w = Math.min(250, (innerWidth - 24 - (cols - 1) * gap) / cols), h = Math.min(w * 0.7 + 24, (innerHeight - headH - footH - (rows - 1) * gap) / rows), x0 = (innerWidth - cols * w - (cols - 1) * gap) / 2;
   let made = 0;
@@ -2789,12 +3318,12 @@ function selectScreen() {
     box(x, y, w, h, '#232a48');
     if (thumbs[idx_] || made < 1) { if (!thumbs[idx_]) made++; sx.imageSmoothingEnabled = false; sx.drawImage(thumb(idx_), x + 4, y + 4, w - 8, h - 30); } else { sx.fillStyle = '#10142a'; sx.fillRect(x + 4, y + 4, w - 8, h - 30); }
     write((idx_ + 1) + '. ' + STAGES[idx_].name, x + w / 2, y + h - 12, '#ffffff', w < 120 ? 8 : w < 160 ? 9 : 11);
-    hits.push({ x, y, w, h, fn: () => startStage(idx_) });
+    hits.push({ x, y, w, h, fn: () => startOffline(idx_) });
   }
   button(innerWidth / 2 - 150, innerHeight - 50, 60, 36, '<', G.page ? '#c8802a' : '#3a3f58', () => { G.page = 0; hits = []; }, 18);
   write('PAGE ' + (G.page + 1) + ' / 2', innerWidth / 2, innerHeight - 32, '#ffffff', 13);
   button(innerWidth / 2 + 90, innerHeight - 50, 60, 36, '>', G.page === 0 ? '#c8802a' : '#3a3f58', () => { G.page = 1; hits = []; }, 18);
-  button(innerWidth - 112, innerHeight - 50, 100, 36, 'RANDOM', '#2c4a38', () => startStage(Math.random() * 20 | 0), 12);
+  button(innerWidth - 112, innerHeight - 50, 100, 36, 'RANDOM', '#2c4a38', () => startOffline(Math.random() * 20 | 0), 12);
 }
 function hud() {
   hits = [];
@@ -2838,8 +3367,8 @@ function hud() {
     sx.fillStyle = 'rgba(8,10,24,0.82)'; sx.fillRect(0, 0, innerWidth, innerHeight); hits = [];
     const mid = innerWidth / 2, H = innerHeight, short = H < 520;
     const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ...(CGB ? [] : [['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()]]), ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
-      : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); startStage(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; startStage(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => startStage(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
-    const cols = short ? 2 : 1, bw = Math.min(230, (innerWidth - 30) / cols - 6), bh = short ? 34 : 40, gap = short ? 8 : 10, rows = Math.ceil(items.length / cols), total = rows * (bh + gap) - gap, y0 = Math.max(56, (H - total) / 2 + 14);
+      : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); restartMatch(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; restartMatch(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => restartMatch(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
+    const cols = short || items.length > 8 ? 2 : 1, bw = Math.min(230, (innerWidth - 30) / cols - 6), bh = short ? 34 : 40, gap = short ? 8 : 10, rows = Math.ceil(items.length / cols), total = rows * (bh + gap) - gap, y0 = Math.max(56, (H - total) / 2 + 14);
     write('PAUSED', mid, y0 - 30, '#ffffff', short ? 22 : 28); if (Voice.err && BN.role) write(Voice.err, mid, H - 14, '#ff9a8a', 11);
     items.forEach((it, i) => { const c = i % cols, r = Math.floor(i / cols), x = mid - (cols * bw + (cols - 1) * 10) / 2 + c * (bw + 10); button(x, y0 + r * (bh + gap), bw, bh, it[0], it[1], it[2], short ? 12 : 14); });
   }
@@ -2880,11 +3409,11 @@ function render() {
   if (G.scene === 'play') {
     drawGame(); sx.imageSmoothingEnabled = false;
     const [a, b, vw, vh] = camStep(camFresh); camFresh = false;
-    sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height);
+    sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); popPass(a, b, vw, vh);
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
     sx.save(); sx.scale(DPR, DPR); if (!(window.PROMO && window.PROMO.clean)) { hud(); } else { hits = []; } drawPodium(); drawFeed(); playersDraw(); controlsDraw(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -2895,17 +3424,17 @@ function fit() {
   view.s = Math.min(dw / SW, dh / SH); view.ox = Math.round((dw - SW * view.s) / 2); view.oy = Math.round((dh - SH * view.s) / 2);
 }
 addEventListener('resize', fit); fit();
-buildStage(0); acctStart();
+buildStage(0); acctStart(); if (LANG_NEW) { G.scene = 'lang'; LANGUI.from = 'first'; }
 let last = performance.now();
 let errCount = 0;
 function frame(now) {
-  try { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (CGB) cgbSync(); update(dt); render(); errCount = 0; }
+  try { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (CGB) cgbSync(); settingsTick(); update(dt); render(); errCount = 0; }
   catch (e) { errCount++; try { console.error(e); screenCv.width = screenCv.width; } catch (e2) { } if (errCount > 20) { errCount = 0; try { if (BN.role) bnLeave(true); } catch (e3) { } G.scene = 'title'; G.paused = false; G.tut = null; fighters.length = 0; hits = []; } }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 window.BR = {
-  cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  tr, setLang, LANGS, TR_ROWS, SET, openSettings, closeSettings, canonKey, keyRebuild, ACTIONS, SETUI, pad, startOffline, setOffMode, OFF_MODES, cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
