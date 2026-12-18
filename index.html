@@ -1349,8 +1349,8 @@ function onlineScreen() {
   write('PLAY ONLINE', mid, small ? 22 : 36, '#ffe04a', small ? 20 : 28); write('Up to 4 friends. One makes a room, the others type its code.', mid, small ? 44 : 68, '#c9d0ff', small ? 9 : 12);
   const bw = Math.min(260, W - 40), bh = small ? 38 : 46, y0 = small ? 62 : 100;
   button(mid - bw / 2, y0, bw, bh, 'MAKE A ROOM', '#2c9a50', () => { bnCreate(); }, 16);
-  button(mid - bw / 2, y0 + bh + 12, bw, bh, 'JOIN WITH A CODE', '#3a5a9a', () => { const c = bnPrompt('Room code (5 letters or numbers):', ''); if (c) bnJoin(c); }, 15);
-  button(mid - bw / 2, y0 + 2 * (bh + 12), bw, bh - 6, 'NAME: ' + BN.name, '#3a3f58', () => { const n = bnPrompt('Your name (letters and numbers):', BN.name); if (n) { BN.name = cleanName(n); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } } }, 12);
+  button(mid - bw / 2, y0 + bh + 12, bw, bh, 'JOIN WITH A CODE', '#3a5a9a', () => askText('TYPE THE ROOM CODE', '', 5, 'code', c => bnJoin(c)), 15);
+  button(mid - bw / 2, y0 + 2 * (bh + 12), bw, bh - 6, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', n => { BN.name = cleanName(n); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 12);
   button(mid - bw / 2, y0 + 3 * (bh + 12) - 6, bw / 2 - 4, bh - 6, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 12); button(mid + 4, y0 + 3 * (bh + 12) - 6, bw / 2 - 4, bh - 6, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') : 'SIGN IN', '#3a5a9a', () => { if (Acct.user) { G.scene = 'friends'; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 12);
   button(10, H - (small ? 44 : 52), 90, small ? 30 : 36, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12);
   if (BN.status) write(BN.status, mid, H - (small ? 60 : 80), '#ffe04a', small ? 11 : 14);
@@ -1542,23 +1542,6 @@ function inviteBanner() {
   button(x + 8, y + 24, 90, 22, 'NO', '#3a3f58', () => { Inbox.pop = null; }, 11); button(x + w - 118, y + 24, 110, 22, 'JOIN', '#2c9a50', () => { const c = p.code; Inbox.pop = null; G.scene = 'online'; bnJoin(c); }, 12);
 }
 // ---- sign in / sign up box (a real HTML form so phones can type a password)
-let acctEl = null;
-function openAccount() {
-  if (typeof document === 'undefined' || !document.body || !document.body.appendChild) return;
-  if (!acctEl) {
-    const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,6,15,0.8);z-index:10;font-family:monospace';
-    d.innerHTML = '<div style="background:#1a2038;border:3px solid #05060f;border-radius:10px;padding:18px;width:min(340px,88vw);color:#fff;box-shadow:0 6px 30px #000a"><div style="font-size:20px;font-weight:bold;color:#ffe04a;text-align:center;margin-bottom:6px">SIGN IN</div><div style="font-size:11px;color:#9aa4d8;text-align:center;margin-bottom:10px">Your Dead Drop account works here too. No email needed.</div>'
-      + '<input id="ba_n" placeholder="player name" maxlength="16" autocomplete="username" style="width:100%;box-sizing:border-box;padding:10px;margin:4px 0;font-size:16px;border-radius:6px;border:2px solid #05060f"><input id="ba_p" type="password" placeholder="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:10px;margin:4px 0;font-size:16px;border-radius:6px;border:2px solid #05060f">'
-      + '<label style="display:block;font-size:11px;margin:8px 0;color:#c9d0ff"><input id="ba_c" type="checkbox"> I accept the <a href="privacy.html" target="_blank" style="color:#8ae8ff">Privacy Policy</a> (needed to make an account)</label><div id="ba_m" style="min-height:16px;font-size:12px;color:#ff9a8a;margin:4px 0"></div>'
-      + '<div style="display:flex;gap:8px"><button id="ba_s" style="flex:1;padding:10px;font:bold 14px monospace;background:#2c9a50;color:#fff;border:2px solid #05060f;border-radius:6px">SIGN IN</button><button id="ba_u" style="flex:1;padding:10px;font:bold 14px monospace;background:#3a5a9a;color:#fff;border:2px solid #05060f;border-radius:6px">CREATE</button></div><button id="ba_x" style="width:100%;margin-top:8px;padding:8px;font:bold 12px monospace;background:#3a3f58;color:#fff;border:2px solid #05060f;border-radius:6px">CLOSE</button></div>';
-    document.body.appendChild(d); acctEl = d;
-    const $ = id => d.querySelector('#' + id), msg = (t, good) => { $('ba_m').textContent = t; $('ba_m').style.color = good ? '#8fd45a' : '#ff9a8a'; };
-    const go = async fn => { if (Acct.busy) return; Acct.busy = true; msg('Please wait...', true); try { await fn(); msg('', true); d.style.display = 'none'; } catch (e) { msg(e.message || 'Something went wrong'); } Acct.busy = false; };
-    $('ba_s').onclick = () => go(() => Acct.signIn($('ba_n').value, $('ba_p').value)); $('ba_u').onclick = () => go(() => Acct.signUp($('ba_n').value, $('ba_p').value, $('ba_c').checked)); $('ba_x').onclick = () => { d.style.display = 'none'; };
-    d.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('ba_s').click(); if (e.key === 'Escape') d.style.display = 'none'; }); d.addEventListener('keyup', e => e.stopPropagation());
-  }
-  acctEl.style.display = 'flex';
-}
 // ---- the friends screen
 let frMsg = '', frBusy = false;
 async function frDo(fn) { if (frBusy) return; frBusy = true; frMsg = ''; try { await fn(); } catch (e) { frMsg = e.message || 'Something went wrong'; } frBusy = false; }
@@ -1577,7 +1560,7 @@ function friendsScreen() {
       else if (fr.incoming) { button(rx + rw - 190, y + 3, 90, rh - 6, 'ACCEPT', '#2c9a50', () => frDo(() => Acct.answerFriend(fr.username, true)), small ? 10 : 11); button(rx + rw - 94, y + 3, 86, rh - 6, 'NO', '#8a2a3a', () => frDo(() => Acct.answerFriend(fr.username, false)), small ? 10 : 11); }
       else write('waiting...', rx + rw - 14, y + rh / 2, '#9aa4d8', 10, 'right');
     });
-    const by = H - (small ? 44 : 52), bw3 = Math.min(130, (W - 24) / 3 - 4), x3 = mid - (bw3 * 3 + 8) / 2; button(x3, by, bw3, small ? 30 : 36, 'ADD FRIEND', '#3a5a9a', () => { const n = bnPrompt('Your friend\'s player name:', ''); if (n) frDo(async () => { await Acct.addFriend(n); frMsg = 'Request sent to ' + n; }); }, 11); button(x3 + bw3 + 4, by, bw3, small ? 30 : 36, 'REFRESH', '#3a3f58', () => frDo(() => Acct.loadFriends()), 11); button(x3 + 2 * (bw3 + 4), by, bw3, small ? 30 : 36, 'SIGN OUT', '#3a3f58', () => { Acct.signOut(); }, 11);
+    const by = H - (small ? 44 : 52), bw3 = Math.min(130, (W - 24) / 3 - 4), x3 = mid - (bw3 * 3 + 8) / 2; button(x3, by, bw3, small ? 30 : 36, 'ADD FRIEND', '#3a5a9a', () => askText('FRIEND\'S PLAYER NAME', '', 16, 'friend', n => frDo(async () => { await Acct.addFriend(n); frMsg = 'Request sent to ' + n; })), 11); button(x3 + bw3 + 4, by, bw3, small ? 30 : 36, 'REFRESH', '#3a3f58', () => frDo(() => Acct.loadFriends()), 11); button(x3 + 2 * (bw3 + 4), by, bw3, small ? 30 : 36, 'SIGN OUT', '#3a3f58', () => { Acct.signOut(); }, 11);
   }
   if (frMsg) write(frMsg, mid, H - (small ? 56 : 68), frMsg.startsWith('Request') || frMsg.startsWith('Invite') ? '#8fd45a' : '#ff9a8a', small ? 10 : 12);
   button(10, H - (small ? 44 : 52), 90, small ? 30 : 36, '< BACK', '#3a3f58', () => { G.scene = BN.joined ? 'lobby' : 'title'; hits = []; }, 12);
@@ -1806,6 +1789,56 @@ thinkZombie = function (f, dt) {
 const _nf3 = newFighter;
 newFighter = function (kind, slot, look) { const f = _nf3(kind, slot, look); f.spCd = 0; if (kind !== 'player') f.chr = Math.random() * CHARS.length | 0; return f; };
 
+
+// ---------------------------------------------------------------- typing inside the game (no browser pop-ups): a text box with an on-screen keyboard
+const ASK = { open: null };
+function askText(title, initial, max, kind, cb) { ASK.open = { title, text: String(initial || '').slice(0, max), max, kind, cb, shift: false, t: T }; hits = []; }
+const askAllowed = (o, ch) => o.kind === 'code' ? /[A-Za-z0-9]/.test(ch) : o.kind === 'pass' ? /[\x21-\x7e]/.test(ch) : /[A-Za-z0-9_]/.test(ch), askLower = o => o.kind === 'friend' || o.kind === 'pass';
+function askAdd(ch) { const o = ASK.open; if (!o || o.text.length >= o.max || !askAllowed(o, ch)) return; o.text += askLower(o) ? ch : ch.toUpperCase(); tone(900, 1100, 0.04, 0.08, 'square'); if (o.shift) o.shift = false; }
+function askDone(ok) { const o = ASK.open; if (!o) return; ASK.open = null; hits = []; if (ok && o.text) o.cb(o.kind === 'code' ? o.text.toUpperCase() : o.text); }
+function askKey(e) {
+  const o = ASK.open; if (!o) return false; const k = e.key;
+  if (k === 'Enter') askDone(true); else if (k === 'Escape') askDone(false); else if (k === 'Backspace') { o.text = o.text.slice(0, -1); tone(500, 400, 0.04, 0.08, 'square'); } else if (k && k.length === 1) askAdd(k);
+  return true;
+}
+function askDraw() {
+  const o = ASK.open; if (!o) return; const W = innerWidth, H = innerHeight, small = H < 430 || W < 620; hits = [];
+  sx.fillStyle = 'rgba(4,6,16,0.97)'; sx.fillRect(0, 0, W, H);
+  const pw = Math.min(560, W - 16), px0 = W / 2 - pw / 2, ty = small ? 10 : 24;
+  write(o.title, W / 2, ty + 10, '#ffe04a', small ? 16 : 22);
+  const fh = small ? 36 : 48, fy = ty + (small ? 26 : 40); box(px0, fy, pw, fh, '#0e1226'); const cur = Math.floor((T - o.t) * 2) % 2 === 0 ? '|' : ' ';
+  write((o.kind === 'pass' ? '*'.repeat(o.text.length) : o.text) + cur, W / 2, fy + fh / 2 + 1, '#ffffff', small ? 18 : 24);
+  const rows = ['1234567890', 'QWERTYUIOP', o.kind === 'code' ? 'ASDFGHJKL' : 'ASDFGHJKL_', 'ZXCVBNM'], gap = small ? 3 : 5, top = fy + fh + (small ? 10 : 16), avail = H - top - (small ? 44 : 60), kh = Math.max(24, Math.min(46, Math.floor((avail - gap * 3) / 4))), kw = Math.min(50, Math.floor((pw - gap * 9) / 10));
+  rows.forEach((row, ri) => {
+    const n = row.length + (ri === 3 ? (askLower(o) ? 3 : 2) : 0), rw = n * kw + (n - 1) * gap; let x = W / 2 - rw / 2; const y = top + ri * (kh + gap);
+    if (ri === 3 && askLower(o)) { button(x, y, kw, kh, 'ABC', o.shift ? '#c8802a' : '#3a3f58', () => { o.shift = !o.shift; }, 11); x += kw + gap; }
+    for (const ch of row) { const lab = askLower(o) && !o.shift ? ch.toLowerCase() : ch; button(x, y, kw, kh, lab, '#3a4468', () => askAdd(askLower(o) && !o.shift ? ch.toLowerCase() : ch), small ? 14 : 17); x += kw + gap; }
+    if (ri === 3) { button(x, y, kw * 2 + gap, kh, 'DEL', '#8a2a3a', () => { o.text = o.text.slice(0, -1); }, 12); }
+  });
+  const by = H - (small ? 40 : 52), bw = Math.min(170, (W - 30) / 2); button(W / 2 - bw - 6, by, bw, small ? 32 : 40, 'CANCEL', '#3a3f58', () => askDone(false), 14); button(W / 2 + 6, by, bw, small ? 32 : 40, 'OK', '#2c9a50', () => askDone(true), 15);
+}
+
+// ---- sign in / make an account, right inside the game
+const SI = { name: '', pass: '', agree: false, msg: '', busy: false, back: 'title' };
+function openAccount() { SI.back = G.scene === 'signin' ? SI.back : G.scene; G.scene = 'signin'; SI.msg = ''; hits = []; }
+async function siGo(make) {
+  if (SI.busy) return; SI.busy = true; SI.msg = 'One moment...'; SI.good = true;
+  try { if (make) await Acct.signUp(SI.name, SI.pass, SI.agree); else await Acct.signIn(SI.name, SI.pass); SI.msg = ''; SI.pass = ''; G.scene = SI.back === 'signin' ? 'title' : SI.back; hits = []; }
+  catch (e) { SI.msg = e.message || 'Something went wrong'; SI.good = false; }
+  SI.busy = false;
+}
+function signinScreen() {
+  const W = innerWidth, H = innerHeight, small = H < 430 || W < 620, mid = W / 2; menuBack();
+  write('SIGN IN', mid, small ? 20 : 34, '#ffe04a', small ? 20 : 30); write('Your Dead Drop account works here too. No email needed.', mid, small ? 40 : 66, '#c9d0ff', small ? 10 : 12);
+  const fw = Math.min(380, W - 30), fh = small ? 34 : 44, x = mid - fw / 2, y0 = small ? 54 : 92;
+  write('PLAYER NAME', x, y0 - 2, '#9aa4d8', 10, 'left'); button(x, y0 + 6, fw, fh, SI.name || 'tap to type your name', '#232a48', () => askText('PLAYER NAME', SI.name, 16, 'friend', t => { SI.name = t; }), 14, SI.name ? '#ffffff' : '#6a7498');
+  const y1 = y0 + fh + (small ? 22 : 30); write('PASSWORD', x, y1 - 2, '#9aa4d8', 10, 'left'); button(x, y1 + 6, fw, fh, SI.pass ? '*'.repeat(SI.pass.length) : 'tap to type your password', '#232a48', () => askText('PASSWORD', SI.pass, 40, 'pass', t => { SI.pass = t; }), 14, SI.pass ? '#ffffff' : '#6a7498');
+  const y2 = y1 + fh + (small ? 16 : 24); box(x, y2, 26, 26, SI.agree ? '#2c9a50' : '#232a48'); if (SI.agree) write('x', x + 13, y2 + 13, '#ffffff', 16); hits.push({ x, y: y2, w: 26, h: 26, fn: () => { SI.agree = !SI.agree; } });
+  write('I accept the Privacy Policy (needed to make an account)', x + 36, y2 + 13, '#c9d0ff', small ? 10 : 11, 'left'); const pl = Math.min(fw, 300); hits.push({ x: x + 30, y: y2, w: pl, h: 26, fn: () => { try { window.open('privacy.html', '_blank'); } catch (e) { } } });
+  if (SI.msg) write(SI.msg, mid, y2 + 44, SI.good ? '#8fd45a' : '#ff9a8a', small ? 11 : 13);
+  const by = H - (small ? 44 : 56), bw = Math.min(150, (W - 40) / 3 - 4); button(mid - bw * 1.5 - 8, by, bw, small ? 32 : 40, 'BACK', '#3a3f58', () => { G.scene = SI.back === 'signin' ? 'title' : SI.back; hits = []; }, 13); button(mid - bw / 2, by, bw, small ? 32 : 40, 'CREATE', '#3a5a9a', () => siGo(true), 13); button(mid + bw / 2 + 8, by, bw, small ? 32 : 40, 'SIGN IN', '#2c9a50', () => siGo(false), 14);
+}
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -1824,7 +1857,7 @@ function readInput(f) {
   if (mouse.down && !f.atk) i_.atk = true;
 }
 addEventListener('keydown', e => {
-  audioStart(); const c = e.code; if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
+  audioStart(); if (ASK.open) { e.preventDefault(); askKey(e); return; } const c = e.code; if (c.startsWith('Arrow') || c === 'Space') e.preventDefault();
   if (!e.repeat) {
     if (G.scene === 'play') {
       if (replay) { skipReplay(); return; }
@@ -1835,7 +1868,7 @@ addEventListener('keydown', e => {
       if (c === 'Space') edge.roll = true; if (c === 'KeyJ') { edge.atk = true; mouse.down = false; } if (c === 'KeyF' || c === 'KeyK') edge.spear = true; if (c === 'KeyE' || c === 'KeyL') edge.hook = true; if (c === 'KeyQ' || c === 'KeyX') edge.item = true; if (c === 'KeyT') edge.taunt = true; if (c === 'KeyZ' || c === 'KeyC') edge.special = true;
       if (c === 'KeyR' && !BN.role) startStage(stage.i); if (c === 'KeyN') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; }
     } else if (G.scene === 'title') { if (c === 'Enter' || c === 'Space') { G.scene = 'chars'; hits = []; } }
-    else if (G.scene === 'online' || G.scene === 'lobby' || G.scene === 'friends') { if (c === 'Escape') { if (G.scene === 'lobby') bnLeave(); G.scene = G.scene === 'friends' && BN.joined ? 'lobby' : 'title'; hits = []; } }
+    else if (G.scene === 'online' || G.scene === 'lobby' || G.scene === 'friends' || G.scene === 'signin') { if (c === 'Escape') { if (G.scene === 'lobby') bnLeave(); G.scene = G.scene === 'friends' && BN.joined ? 'lobby' : 'title'; hits = []; } }
     else if (G.scene === 'chars') { if (c === 'ArrowLeft') { G.chr = (G.chr + CHARS.length - 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowRight') { G.chr = (G.chr + 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowUp' || c === 'ArrowDown') { G.main = MAINS[(MAINS.indexOf(G.main) + (c === 'ArrowDown' ? 1 : 3)) % 4]; savePick(); } if (c === 'KeyF') { G.alt = ALTS[(ALTS.indexOf(G.alt) + 1) % 2]; savePick(); } if (c === 'Enter' || c === 'Space') { G.scene = 'select'; hits = []; } if (c === 'Escape') { G.scene = 'title'; hits = []; } }
     else if (G.scene === 'select') {
       if (c === 'ArrowLeft') G.page = 0; if (c === 'ArrowRight') G.page = 1;
@@ -2007,7 +2040,7 @@ function render() {
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
     sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); askDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -2028,7 +2061,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.BR = {
-  useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
