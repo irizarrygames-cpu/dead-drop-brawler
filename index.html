@@ -2720,6 +2720,7 @@ hurt = function (o, from, ...a) {
   if (slashes.length < 14) slashes.push({ x: o.x, y: o.y - 10, ang, col, life: strong ? 0.2 : 0.14, max: strong ? 0.2 : 0.14, len: strong ? 26 : 17 });
   if (mine || strong) ring(o.x, o.y - 6, col, strong ? 30 : 20, 0.24, 0.7);
   if (o === fighters[0] && touch) buzz(strong ? 40 : 18);
+  o.flash = Math.max(o.flash || 0, strong ? 0.18 : 0.14); if (strong && mine) POP.flash = Math.max(POP.flash, 0.1);
 };
 const _drawFxFeel = drawFx;
 drawFx = function (under) {
@@ -2740,9 +2741,10 @@ drawProcWeapon = function (W, hd) {
   if (k !== 1) { g.save(); g.translate(hd.x, hd.y); g.scale(k, k); g.translate(-hd.x, -hd.y); _dpwFeel(W, hd); g.restore(); } else _dpwFeel(W, hd);
 };
 // brighter, more colourful picture on every screen: two cheap extra passes (colour punch + a little glow); switched off by itself on a slow device
-const POP = { on: true, last: 0, avg: 16, slow: 0 };
+const POP = { on: true, last: 0, avg: 16, slow: 0, flash: 0 };
 function popPass(a, b, vw, vh) {
   const now = performance.now(), dt = POP.last ? now - POP.last : 16; POP.last = now;
+  if (POP.flash > 0) { POP.flash = Math.max(0, POP.flash - Math.min(dt, 50) / 1000); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.globalCompositeOperation = 'lighter'; sx.fillStyle = 'rgba(255,240,200,' + Math.min(0.22, POP.flash * 2.2).toFixed(3) + ')'; sx.fillRect(0, 0, screenCv.width, screenCv.height); sx.restore(); }
   if (dt < 250) { POP.avg += (dt - POP.avg) * 0.05; POP.slow = POP.avg > 36 ? POP.slow + 1 : 0; if (POP.slow > 240) POP.on = false; }
   if (!POP.on) return;
   const W_ = screenCv.width, H_ = screenCv.height; sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.imageSmoothingEnabled = false;
@@ -2750,6 +2752,15 @@ function popPass(a, b, vw, vh) {
   sx.globalCompositeOperation = 'lighter'; sx.globalAlpha = 0.06; sx.drawImage(buf, a, b, vw, vh, 0, 0, W_, H_);
   sx.restore();
 }
+
+// a knockout is a big moment: a colourful burst of rings and stars where the fighter flew off
+const _koFeel = knockOut;
+knockOut = function (f) {
+  _koFeel(f); const col = G.teams && f.team != null ? TEAM_COL[f.team] : '#ffe04a', x = Math.max(8, Math.min(SW - 8, f.x)), y = Math.max(16, Math.min(SH - 8, f.y));
+  ring(x, y, '#ffffff', 46, 0.45, 0.7); ring(x, y, col, 70, 0.6, 0.7);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, v = rand(120, 240); star(x, y - 8, Math.cos(a) * v, Math.sin(a) * v * 0.7, rand(0.3, 0.55), i % 2 ? col : '#ffffff', 4); }
+  if (f === fighters[0]) POP.flash = Math.max(POP.flash, 0.12);
+};
 
 // ================================================================ 12 languages + the settings screen (volume, vibration, controls, language)
 const LANGS = [['en', 'English'], ['zh', '\u4e2d\u6587'], ['hi', '\u0939\u093f\u0928\u094d\u0926\u0940'], ['es', 'Espa\u00f1ol'], ['fr', 'Fran\u00e7ais'], ['ar', '\u0627\u0644\u0639\u0631\u0628\u064a\u0629'], ['bn', '\u09ac\u09be\u0982\u09b2\u09be'], ['pt', 'Portugu\u00eas'], ['ru', '\u0420\u0443\u0441\u0441\u043a\u0438\u0439'], ['ur', '\u0627\u0631\u062f\u0648'], ['id', 'Bahasa Indonesia'], ['de', 'Deutsch']];
