@@ -663,21 +663,21 @@ const dirOf = f => { const a = f.aim, c = Math.cos(a), s = Math.sin(a); return M
 // ---------------------------------------------------------------- the game moves
 const G = { scene: 'title', page: 0, zombies: 2, paused: false, over: null, target: 5, slow: 0, itemT: 3, evT: 14, ev: null, wind: null, quake: 0, quakeT: 0, zoomT: 0, zx: 0, zy: 0, lastEv: '' };
 function startStage(i) {
-  camFresh = true; buildStage(i); fighters.length = 0; parts.length = 0; pops.length = 0; shake = 0; hitStop = 0; G.over = null; G.slow = 0; G.itemT = 3; G.evT = 14; G.ev = null; G.wind = null; G.quake = 0; G.zoomT = 0;
+  G.demo = false; camFresh = true; buildStage(i); fighters.length = 0; parts.length = 0; pops.length = 0; shake = 0; hitStop = 0; G.over = null; G.slow = 0; G.itemT = 3; G.evT = 14; G.ev = null; G.wind = null; G.quake = 0; G.zoomT = 0;
   fighters.push(newFighter('player', 0, 0)); fighters[0].name = String((typeof Acct !== 'undefined' && Acct.profile ? Acct.profile.username : BN.name) || 'YOU').toUpperCase().slice(0, 12); applyChar(fighters[0], G.chr, G.main, G.alt); arrows.length = 0; fx.length = 0; replay = null; rec.length = 0; recT = 0; const nr = BN.role === 'host' ? netAddRemotes() : 0; for (let k = 0; k < G.zombies; k++) fighters.push(newFighter('zombie', k + 1 + nr, k));
   G.hl = G.tutStarting ? 0 : (G.hearts | 0); G.elim = []; G.podState = null; for (const f of fighters) { f.hearts = G.hl; f.out = false; } if (BN.role === 'host' && G.teamMode && !G.teamMode.fixed) { fighters.forEach((f, i) => { f.team = i % 2; }); } assignTeams(); scaleAI();
   G.scene = 'play'; G.paused = false; hits = []; keysClear(); tone(520, 1040, 0.2, 0.14, 'square'); popText(SW / 2, 50, stage.def.name, '#ffe04a', true);
   if (BN.role === 'host') netAnnounceStart();
 }
 function update(dt) {
-  T += dt; musicTick(); rqTick(dt); rankedTick(dt); if (BN.role === 'host') netHostTick(dt); if (G.scene === 'play' && !BN.role && isCoarse() && innerHeight > innerWidth * 1.1) { G.paused = true; return; } if (G.scene !== 'play' || (G.paused && !BN.role)) return;
+  T += dt; musicTick(); rqTick(dt); rankedTick(dt); if (BN.role === 'host') netHostTick(dt); if (G.scene === 'play' && !BN.role && isCoarse() && innerHeight > innerWidth * 1.1) { G.paused = true; return; } if ((G.scene !== 'play' && !(G.scene === 'title' && G.demo)) || (G.paused && !BN.role && !G.demo)) return;
   if (BN.role === 'client') { clientStep(dt); return; }
   if (replay) { stepReplay(dt); return; }
   if (G.over && G.hl && G.over.t > 1.6) { G.over.t += dt; stepFx(dt); if (G.over.t > PODIUM_SECS && BN.role !== 'client') startStage(stage.i); return; }
   if (G.zoomT > 0) G.zoomT -= dt;
   if (hitStop > 0) { hitStop -= dt; return; }
   if (G.slow > 0) { G.slow -= dt; dt *= 0.32; }
-  shake = Math.max(0, shake - dt); G.shakeOK = Math.max(0, (G.shakeOK || 0) - dt); stage.t += dt; readInput(fighters[0]); netApplyInputs();
+  shake = Math.max(0, shake - dt); G.shakeOK = Math.max(0, (G.shakeOK || 0) - dt); stage.t += dt; if (!G.demo) readInput(fighters[0]); netApplyInputs();
   const sub = 2, h = dt / sub;
   for (let s = 0; s < sub; s++) { for (const f of fighters.slice()) stepFighter(f, h); for (const q of fighters) if (q === fighters[0] || q.remote) { const p = q.in; p.atk = p.spear = p.roll = p.hook = p.item = p.taunt = p.special = false; } }
   for (let i = fighters.length - 1; i >= 1; i--) if (fighters[i].gone) fighters.splice(i, 1);
@@ -1168,8 +1168,8 @@ burst = function (...a) { evPush('b', a); return _o.burst(...a); };
 ring = function (...a) { evPush('r', a); return _o.ring(...a); };
 spark = function (...a) { evPush('s', a); return _o.spark(...a); };
 star = function (...a) { evPush('st', a); return _o.star(...a); };
-tone = function (...a) { evPush('t', a); return _o.tone(...a); };
-hiss = function (...a) { evPush('h', a); return _o.hiss(...a); };
+tone = function (...a) { if (G.demo) return; evPush('t', a); return _o.tone(...a); };
+hiss = function (...a) { if (G.demo) return; evPush('h', a); return _o.hiss(...a); };
 function bnApplyEvent(e) {
   const k = e[0], a = e.slice(1);
   try { if (k === 'p') _o.popText(...a); else if (k === 'b') _o.burst(...a); else if (k === 'r') _o.ring(...a); else if (k === 's') _o.spark(...a); else if (k === 'st') _o.star(...a); else if (k === 't') _o.tone(...a); else if (k === 'h') _o.hiss(...a); } catch (er) { }
@@ -1471,7 +1471,7 @@ const SONGS = {
 let musNext = 0, musStep = 0, musMode = '';
 function musicTick() {
   if (!AC || muted || AC.state !== 'running') return;
-  const mode = G.scene === 'play' ? 'play' : 'menu'; if (mode !== musMode) { musMode = mode; musStep = 0; musNext = AC.currentTime + 0.1; }
+  const mode = G.scene === 'play' || (G.scene === 'title' && G.demo) ? 'play' : 'menu'; if (mode !== musMode) { musMode = mode; musStep = 0; musNext = AC.currentTime + 0.1; }
   const S = SONGS[mode], beat = 60 / S.bpm / 2;
   while (musNext < AC.currentTime + 0.3) {
     const d = Math.max(0, musNext - AC.currentTime), st = musStep, bar = (st >> 3) % 4, ch = S.chords[bar], v = S.vol;
@@ -2297,6 +2297,36 @@ function lobbyScreen() {
 }
 
 
+// ================================================================ the main menu plays a real battle in the background
+const DEMO = { t: 0, camx: 0, camy: 0, camz: 1.1, next: 0 };
+function startDemo() {
+  const arenas = [0, 1, 3, 5, 6, 9, 12, 14, 16, 17, 18]; const stg = arenas[Math.random() * arenas.length | 0];
+  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode, ranked: G.ranked, botMatch: G.botMatch }; G.zombies = 0; G.hearts = 0; G.target = 9999; G.teamMode = { assign: i => i % 2 }; G.ranked = 0; G.tutStarting = false;
+  startStage(stg); G.teamMode = keep.teamMode; G.zombies = keep.zombies; G.hearts = keep.hearts; G.ranked = keep.ranked; G.botMatch = keep.botMatch;
+  // six fighters from all over the roster, three against three
+  const picks = []; while (picks.length < 6) { const ci = ((Math.random() * 8 | 0) * 16) + (Math.random() * 16 | 0); if (!picks.includes(ci)) picks.push(ci); }
+  fighters.length = 1; fighters[0].bot = true; fighters[0].name = ''; fighters[0].team = 0; applyChar(fighters[0], picks[0], 'sword', 'spear'); fighters[0].hearts = undefined;
+  for (let i = 1; i < 6; i++) { const f = newFighter('player', i, 0); f.bot = true; applyChar(f, picks[i], 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.team = i % 2; f.name = ''; fighters.push(f); }
+  fighters.forEach((f, i) => { f.team = i % 2; f.spd = (f.spd || 1) * 1.12; }); { const cx = stage.spawns.reduce((a, q) => a + q[0], 0) / stage.spawns.length, cy = stage.spawns.reduce((a, q) => a + q[1], 0) / stage.spawns.length; fighters.forEach((f, i) => { const an = i / 6 * TAU, x = cx + Math.cos(an) * 70, y = cy + Math.sin(an) * 44; if (inside(x, y)) { f.x = x; f.y = y; } }); }
+  G.teams = 2; G.hl = 0; G.over = null; G.itemT = 1.5; G.evT = 7; G.slow = 0; G.demo = true; G.scene = 'title'; DEMO.t = 0; DEMO.next = 55 + Math.random() * 25; DEMO.camx = SW / 2; DEMO.camy = SH / 2; DEMO.camz = 1.0; hits = [];
+}
+function demoCam() {
+  const dw = screenCv.width, dh = screenCv.height, asp = dw / dh; let bw, bh; if (asp >= VIEW_W / VIEW_H) { bh = VIEW_H; bw = VIEW_H * asp; } else { bw = VIEW_W; bh = VIEW_W / asp; } const f0 = Math.min(1, BW / bw, BH / bh); bw *= f0; bh *= f0;
+  const live = fighters.filter(q => q.ko <= 0 && !q.fall && !q.out); let tx = SW / 2, ty = SH / 2, tz = 1.0;
+  if (live.length >= 2) { let best = null, bd = 1e9; for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) { if (live[i].team === live[j].team) continue; const d = Math.hypot(live[i].x - live[j].x, live[i].y - live[j].y); if (d < bd) { bd = d; best = [live[i], live[j]]; } } if (best) { tx = (best[0].x + best[1].x) / 2; ty = (best[0].y + best[1].y) / 2 - 8; tz = clamp(300 / (bd + 140), 0.85, 1.25); } }
+  const sway = Math.sin(T * 0.35) * 24; DEMO.camx = lerp(DEMO.camx, tx + sway, 0.04); DEMO.camy = lerp(DEMO.camy, ty, 0.04); DEMO.camz = lerp(DEMO.camz, tz, 0.03);
+  const vw = bw / DEMO.camz, vh = bh / DEMO.camz, cx = clamp(DEMO.camx, -PAD + vw / 2, SW + PAD - vw / 2), cy = clamp(DEMO.camy, -PAD + vh / 2, SH + PAD - vh / 2);
+  return [Math.round(cx - vw / 2 + PAD), Math.round(cy - vh / 2 + PAD), vw, vh];
+}
+function drawDemoBackdrop() {
+  const W = innerWidth, H = innerHeight; if (!G.demo || !fighters.length) { menuBack(); return; }
+  DEMO.t += 0.016; if (DEMO.t > DEMO.next) startDemo();
+  drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); sx.restore();
+  const g1 = sx.createLinearGradient(0, 0, 0, H); g1.addColorStop(0, 'rgba(6,8,22,0.78)'); g1.addColorStop(0.34, 'rgba(6,8,22,0.34)'); g1.addColorStop(0.7, 'rgba(6,8,22,0.34)'); g1.addColorStop(1, 'rgba(6,8,22,0.82)'); sx.fillStyle = g1; sx.fillRect(0, 0, W, H);
+  const rg = sx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,0.5)'); sx.fillStyle = rg; sx.fillRect(0, 0, W, H);
+}
+
+
 // ---------------------------------------------------------------- typing inside the game (no browser pop-ups): a text box with an on-screen keyboard
 const ASK = { open: null };
 function askText(title, initial, max, kind, cb) { ASK.open = { title, text: String(initial || '').slice(0, max), max, kind, cb, shift: false, t: T }; hits = []; }
@@ -2514,11 +2544,13 @@ const standalone = () => { try { return (window.matchMedia && matchMedia('(displ
 const isIOS = () => { try { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; } };
 function installApp() { if (installEv) { installEv.prompt(); installEv.userChoice.finally(() => { installEv = null; }); } else iosTip = T; }
 function titleScreen() {
-  const gr = sx.createLinearGradient(0, 0, 0, innerHeight); gr.addColorStop(0, '#1a3a1a'); gr.addColorStop(1, '#2a5a2a'); sx.fillStyle = gr; sx.fillRect(0, 0, innerWidth, innerHeight);
-  const t = thumb(0); sx.imageSmoothingEnabled = false; sx.globalAlpha = 0.5; sx.drawImage(t, 0, 0, innerWidth, innerHeight); sx.globalAlpha = 1; sx.fillStyle = 'rgba(8,14,8,0.55)'; sx.fillRect(0, 0, innerWidth, innerHeight);
-  const bob = Math.sin(T * 3) * 3, big = Math.min(54, innerWidth / 11, innerHeight / 7.5), ly0 = Math.max(big * 0.7, innerHeight * 0.1) + 6;
-  write('DEAD DROP', innerWidth / 2, ly0 + bob, '#ffe04a', big); write('BRAWL', innerWidth / 2, ly0 + big * 0.95 + bob, '#ff6a5a', big * 1.1);
-  { const top_ = ly0 + big * 0.95 + big * 0.62 + 8, bot_ = innerHeight - 90 - 8, avail = Math.max(40, bot_ - top_), s = Math.min(5, innerWidth / 120, avail / 38), cy_ = top_ + avail / 2 + 15 * s, im = heroMenu(G.chr).down.run[Math.floor(T * 14) % 8]; sx.drawImage(im, innerWidth / 2 - 18 * s, cy_ - 31 * s, 36 * s, 36 * s); accDraw(sx, G.chr, innerWidth / 2, cy_, s, T); }
+  if (!G.demo) { try { startDemo(); } catch (e) { G.demo = false; } }
+  drawDemoBackdrop();
+  const W = innerWidth, H = innerHeight, big = Math.min(62, W / 9.5, H / 6.5), ly0 = Math.max(big * 0.78, H * 0.11) + 4, bob = Math.sin(T * 2.2) * 3;
+  // logo with a glow and a moving shine
+  sx.save(); sx.shadowColor = 'rgba(255,190,40,0.65)'; sx.shadowBlur = 26; write('DEAD DROP', W / 2, ly0 + bob, '#ffe04a', big); sx.shadowColor = 'rgba(255,70,50,0.7)'; write('BRAWL', W / 2, ly0 + big * 0.98 + bob, '#ff6a5a', big * 1.12); sx.restore();
+  { const sh = ((T * 0.45) % 1.6) - 0.3; sx.save(); sx.beginPath(); sx.rect(W / 2 - big * 3, ly0 - big * 0.55 + bob, big * 6, big * 1.1); sx.clip(); sx.fillStyle = 'rgba(255,255,255,0.28)'; sx.translate(W / 2 - big * 3 + sh * big * 6, 0); sx.transform(1, 0, -0.4, 1, 0, 0); sx.fillRect(0, ly0 - big, big * 0.35, big * 2); sx.restore(); }
+  write('KNOCK YOUR FRIENDS OFF THE EDGE', W / 2, ly0 + big * 1.72 + bob, '#c9d0ff', Math.max(10, Math.min(15, W / 48)));
   { const bw_ = Math.min(200, (innerWidth - 30) / 2); button(innerWidth / 2 - bw_ - 5, innerHeight - 90, bw_, 48, 'PLAY', '#2c9a50', () => { let seen = true; try { seen = !!localStorage.getItem('dd_brawl_tut'); } catch (e) { } if (!seen) startTutorial(); else { G.scene = 'chars'; hits = []; } }, 20); button(innerWidth / 2 + 5, innerHeight - 90, bw_, 48, 'ONLINE', '#3a5a9a', () => { G.scene = 'online'; BN.err = ''; hits = []; }, 18); }
   rankBadge(10, 10, Math.min(190, innerWidth * 0.22));
   if (!standalone() && (installEv || isIOS())) { const iw = Math.min(150, innerWidth * 0.22); button(innerWidth - iw - 10, 10, iw, 30, 'INSTALL APP', '#6a4ac8', () => installApp(), 11); }
@@ -2626,7 +2658,7 @@ function render() {
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
     sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); playersDraw(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -2647,7 +2679,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.BR = {
-  rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
