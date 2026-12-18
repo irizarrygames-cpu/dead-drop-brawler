@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Brawler">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-  html, body { margin: 0; height: 100%; background: #05060f; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #05060f; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
   canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 </style>
 </head>
@@ -1182,7 +1182,7 @@ function bnSend(id, ch, obj) {
 const bnEach = (ch, obj) => { for (const e of BN.roster) if (e.id !== BN.me) bnSend(e.id, ch, obj); };
 const bnPick = () => ({ name: BN.name, chr: G.chr, main: G.main, alt: G.alt });
 function bnRoll() { const a = STAGES.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, 4); }
-function bnRosterMsg() { return { t: 'roster', cap: BN.cap, auto: BN.autoStart ? 1 : 0, ranked: G.ranked | 0, roster: BN.roster, stage: BN.stageSel, target: G.target, hearts: G.hearts, zombies: G.zombies, cands: BN.cands, votes: BN.votes }; }
+function bnRosterMsg() { return { t: 'roster', cd: BN.cd || 0, cap: BN.cap, auto: BN.autoStart ? 1 : 0, ranked: G.ranked | 0, roster: BN.roster, stage: BN.stageSel, target: G.target, hearts: G.hearts, zombies: G.zombies, cands: BN.cands, votes: BN.votes }; }
 function bnVote(i) { if (!BN.cands.includes(i)) return; if (BN.role === 'host') { BN.votes[BN.me] = i; bnEach('safe', bnRosterMsg()); } else if (BN.role === 'client' && BN.hostId) { BN.votes[BN.me] = i; bnSend(BN.hostId, 'safe', { t: 'vote', s: i }); } tone(700, 1000, 0.08, 0.1, 'square'); }
 // the map that got the most votes wins; a tie is settled by a coin flip between the tied maps
 function bnPickMap() {
@@ -1219,7 +1219,7 @@ function netAddRemotes() {
   return n;
 }
 function netAnnounceStart() {
-  for (const f of fighters) if (f.remote) bnSend(f.remote, 'safe', { t: 'start', stage: stage.i, target: G.target, you: f.nid, zombies: G.zombies });
+  for (const f of fighters) if (f.remote) bnSend(f.remote, 'safe', { t: 'start', stage: stage.i, target: G.target, you: f.nid, zombies: G.zombies, mid: G.mid || '' });
 }
 function netApplyInputs() {
   const names = ['atk', 'spear', 'roll', 'hook', 'item', 'taunt', 'special'];
@@ -1244,16 +1244,17 @@ function netHostTick(dt) {
 
 // ---- the friend's side
 function bnClientGot(from, m) {
-  if (m.t === 'welcome') { BN.joined = true; BN.roster = m.roster; BN.cap = m.cap | 0 || 4; if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes || {}; } G.target = m.target || G.target; BN.stageSel = m.stage || 0; BN.err = ''; G.scene = 'lobby'; hits = []; BN.status = ''; }
-  else if (m.t === 'roster') { BN.roster = m.roster; BN.cap = m.cap | 0 || 4; if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes && typeof m.votes === 'object' ? m.votes : {}; } BN.stageSel = m.stage | 0; G.target = m.target || G.target; if (typeof m.hearts === 'number') G.hearts = m.hearts | 0; G.zombies = m.zombies | 0; }
+  if (m.t === 'welcome') { BN.joined = true; BN.roster = m.roster; BN.cap = m.cap | 0 || 4; if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes || {}; } G.target = m.target || G.target; BN.stageSel = m.stage || 0; BN.err = ''; G.scene = (m.auto && BN.roster.length < BN.cap) ? 'queue' : 'lobby'; hits = []; BN.status = ''; }
+  else if (m.t === 'roster') { BN.roster = m.roster; BN.cap = m.cap | 0 || 4; BN.cd = +m.cd || 0; if (G.scene === 'queue' && BN.roster.length >= BN.cap && BN.joined) { G.scene = 'lobby'; hits = []; } if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes && typeof m.votes === 'object' ? m.votes : {}; } BN.stageSel = m.stage | 0; G.target = m.target || G.target; if (typeof m.hearts === 'number') G.hearts = m.hearts | 0; G.zombies = m.zombies | 0; }
   else if (m.t === 'full') { BN.err = 'That room is full or already playing.'; bnLeave(); }
   else if (m.t === 'start') clientStart(m);
+  else if (m.t === 'vmap') { if (Array.isArray(m.l)) { Voice.map = m.l.slice(0, 4).map(String); voiceApplyMutes(); } }
   else if (m.t === 'snap') { if (!BN.snap || m.s > BN.snap.s || m.s < BN.snap.s - 200) { BN.snap = m; BN.snapGot = true; } }
   else if (m.t === 'ev') { if (Array.isArray(m.e)) for (const e of m.e.slice(0, 120)) bnApplyEvent(e); }
 }
 function clientStart(m) {
   buildStage(m.stage | 0); fighters.length = 0; parts.length = 0; pops.length = 0; fx.length = 0; arrows.length = 0; G.over = null; G.ev = null; G.wind = null; G.quake = 0; G.zoomT = 0; G.slow = 0; shake = 0;
-  G.target = m.target || 5; G.zombies = m.zombies | 0; BN.myNid = m.you; BN.objs = {}; BN.snap = null; G.scene = 'play'; G.paused = false; hits = []; keysClear(); camFresh = true; _o.tone(520, 1040, 0.2, 0.14, 'square'); _o.popText(SW / 2, 50, stage.def.name, '#ffe04a', true);
+  G.target = m.target || 5; G.zombies = m.zombies | 0; G.mid = typeof m.mid === 'string' ? m.mid.slice(0, 60) : ''; BN.myNid = m.you; BN.objs = {}; BN.snap = null; G.scene = 'play'; G.paused = false; hits = []; keysClear(); camFresh = true; _o.tone(520, 1040, 0.2, 0.14, 'square'); _o.popText(SW / 2, 50, stage.def.name, '#ffe04a', true);
 }
 function clientShell(e) {
   const f = newFighter(e.k === 'wild' ? 'wild' : e.k, 0, e.lk); f.nid = e.n; f.x = e.x; f.y = e.y; f.tx = e.x; f.ty = e.y; return f;
@@ -1325,29 +1326,29 @@ async function bnOnSignal(p) {
 function bnOpened(id) { if (BN.role === 'client' && id === BN.hostId) { bnSend(id, 'safe', Object.assign({ t: 'join' }, bnPick())); voiceRoute(); } else if (BN.role === 'host') voiceRoute(); }
 function bnClosed(id) { if (BN.role === 'host') bnDrop(id); else if (BN.role === 'client' && id === BN.hostId) { BN.err = 'The host left the game.'; bnLeave(); } }
 function bnOnMsg(from, m) { if (BN.role === 'host') bnHostGot(from, m); else if (BN.role === 'client') bnClientGot(from, m); }
-function bnId() { const a = new Uint8Array(8); (crypto.getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256)); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+function bnId() { const a = new Uint8Array(8); (typeof crypto !== 'undefined' && crypto.getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256)); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
 function bnMakeRT(urls) { const rt = new BrokerRT(urls); rt.on('broadcast', ({ event, payload }) => { if (event === 'rtc') bnOnSignal(payload); }); const see = s => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.host) BN.hostId = k; } }; rt.on('presence_state', see); rt.on('presence_diff', d => { if (d.joins) see(d.joins); }); return rt; }
 async function bnCreate(forced, cap) {
   bnLeave(true); BN.err = ''; BN.status = 'Making a room...'; BN.me = bnId(); let code = forced || ''; if (!code) for (let i = 0; i < 5; i++) code += ROOM_CHARS[Math.random() * ROOM_CHARS.length | 0]; BN.code = code; BN.role = 'host'; BN.cap = cap || 4;
   try { const rt = bnMakeRT(BROKERS); await rt.join('brawl-' + code, BN.me); rt.track({ name: BN.name, host: 1 }); BN.rt = rt; rt.onclose = () => { }; bnHostInit(code); BN.status = ''; }
   catch (e) { BN.err = 'Could not reach the room servers. Check your internet.'; bnLeave(); }
 }
-async function bnJoin(code) {
-  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 5) { BN.err = 'Room codes have 5 letters or numbers.'; return; }
-  bnLeave(true); BN.err = ''; BN.status = 'Looking for the room...'; BN.me = bnId(); BN.code = code; BN.role = 'client'; BN.hostId = null;
+async function bnJoin(code, quiet) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 5) { if (!quiet) BN.err = 'Room codes have 5 letters or numbers.'; return; }
+  bnLeave(true); BN.err = ''; BN.status = quiet ? '' : 'Looking for the room...'; BN.me = bnId(); BN.code = code; BN.role = 'client'; BN.hostId = null;
   for (const url of BROKERS) {
     let rt; try { rt = bnMakeRT([url]); await rt.join('brawl-' + code, BN.me); rt.track({ name: BN.name }); } catch (e) { try { rt && rt.close(); } catch (er) { } continue; }
     for (let i = 0; i < 25 && !BN.hostId && BN.role === 'client'; i++) await new Promise(r => setTimeout(r, 100));
     if (BN.role !== 'client') { try { rt.close(); } catch (er) { } return; }
     if (!BN.hostId) { try { rt.close(); } catch (er) { } continue; }
     BN.rt = rt; const rec = bnNewPC(BN.hostId); rec.attach(rec.pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 })); rec.attach(rec.pc.createDataChannel('safe')); voiceAddLanes(rec.pc);
-    try { const o = await rec.pc.createOffer(); await rec.pc.setLocalDescription(o); await gathered(rec.pc); bnSignal(BN.hostId, 'offer', { type: rec.pc.localDescription.type, sdp: rec.pc.localDescription.sdp }); } catch (e) { BN.err = 'Connection problem.'; bnLeave(); return; }
+    try { const o = await rec.pc.createOffer(); await rec.pc.setLocalDescription(o); await gathered(rec.pc); bnSignal(BN.hostId, 'offer', { type: rec.pc.localDescription.type, sdp: rec.pc.localDescription.sdp }); } catch (e) { if (!quiet) BN.err = 'Connection problem.'; bnLeave(quiet); return; }
     BN.status = 'Connecting...';
     for (let i = 0; i < 160 && !BN.joined && BN.role === 'client'; i++) await new Promise(r => setTimeout(r, 100));
-    if (!BN.joined && BN.role === 'client') { BN.err = 'Could not connect to that room. Try again.'; bnLeave(); }
+    if (!BN.joined && BN.role === 'client') { if (!quiet) BN.err = 'Could not connect to that room. Try again.'; bnLeave(quiet); }
     return;
   }
-  if (BN.role === 'client') { BN.err = 'No room with that code. Check the letters.'; bnLeave(); }
+  if (BN.role === 'client') { if (!quiet) BN.err = 'No room with that code. Check the letters.'; bnLeave(quiet); }
 }
 function bnLeave(quiet) {
   if (BN.role === 'client' && BN.hostId) bnSend(BN.hostId, 'safe', { t: 'leave' });
@@ -1363,14 +1364,15 @@ function bnPrompt(text, def) { try { return typeof prompt === 'function' ? promp
 // ---- the screens
 function lobbyScreen() {
   const W = innerWidth, H = innerHeight, small = W < 620 || H < 430, mid = W / 2, host = BN.role === 'host';
-  menuBack();
-  write('ROOM CODE', mid, small ? 16 : 24, '#c9d0ff', small ? 10 : 13); write(BN.code, mid, small ? 40 : 58, '#ffe04a', small ? 28 : 40);
-  write(host ? 'Tell your friends this code. Press START when everyone is in.' : 'Waiting for the host to start...', mid, small ? 64 : 92, '#ffffff', small ? 9 : 12);
-  const short = H < 430, rows = 4, rh = short ? 28 : small ? 36 : 48, ry = short ? 70 : small ? 78 : 112, rw = Math.min(420, W - 20), rx = mid - rw / 2;
+  menuBack(); const rk = !!BN.autoStart || G.ranked > 0;
+  if (rk) { write('RANKED MATCH', mid, small ? 16 : 24, '#c9d0ff', small ? 10 : 13); write((G.ranked || 1) + ' v ' + (G.ranked || 1), mid, small ? 40 : 58, '#ffcf4a', small ? 28 : 40); write('Vote for the map. The match starts when everyone has voted.', mid, small ? 64 : 92, '#ffffff', small ? 9 : 12); }
+  else { write('ROOM CODE', mid, small ? 16 : 24, '#c9d0ff', small ? 10 : 13); write(BN.code, mid, small ? 40 : 58, '#ffe04a', small ? 28 : 40);
+  write(host ? 'Tell your friends this code. Press START when everyone is in.' : 'Waiting for the host to start...', mid, small ? 64 : 92, '#ffffff', small ? 9 : 12); }
+  const short = H < 430, rows = rk ? Math.max(2, BN.cap || 4) : 4, rh0 = short ? 28 : small ? 36 : 48, ry = short ? 76 : small ? 82 : 112, rw = Math.min(420, W - 20), rx = mid - rw / 2, chh = short ? 52 : small ? 62 : 80, rh = Math.max(18, Math.min(rh0, Math.floor((H - ry - chh - 44 - (small ? 54 : 66)) / rows) - 6));
   for (let i = 0; i < rows; i++) {
     const e = BN.roster.find(q => q.slot === i), y = ry + i * (rh + 6); box(rx, y, rw, rh, e ? (e.id === BN.me ? '#2a3a6a' : '#232a48') : '#161a30');
     if (e) { const set = heroMenu(e.chr); sx.imageSmoothingEnabled = false; const s_ = rh / 36 * 1.1; sx.drawImage(set.down.idle[Math.floor(T * 3) % 4], rx + 6, y + rh / 2 - 18 * s_ + 4, 36 * s_, 36 * s_); accDraw(sx, e.chr, rx + 6 + 18 * s_, y + rh / 2 - 18 * s_ + 4 + 31 * s_, s_, T); write(e.name + (i === 0 ? '  (HOST)' : '') + (e.id === BN.me ? '  (YOU)' : ''), rx + 36 * s_ + 14, y + rh / 2 - (short ? 0 : 6), '#ffffff', small ? 11 : 14, 'left'); if (!short) write(CHARS[e.chr].name + '  -  ' + wname(CHARS[e.chr].wid || e.main) + ' / ' + wname(e.alt), rx + 36 * s_ + 14, y + rh / 2 + (small ? 9 : 12), '#9aa4d8', small ? 8 : 10, 'left'); const v = BN.votes[e.id]; if (v !== undefined && BN.cands.includes(v)) write('voted', rx + rw - 10, y + rh / 2, '#8fd45a', 10, 'right'); }
-    else write('waiting for a friend...', mid, y + rh / 2, '#5a6488', small ? 10 : 12);
+    else write(rk ? 'waiting for a player...' : 'waiting for a friend...', mid, y + rh / 2, '#5a6488', small ? 10 : 12);
   }
   // vote for the map: the most votes wins, a tie is a coin flip between the tied maps
   const cy = ry + rows * (rh + 6) + (short ? 14 : 20), ch = short ? 52 : small ? 62 : 80, gap = 6, cw = Math.floor((rw - 3 * gap) / 4); let made = 0; const counts = {}; for (const id in BN.votes) if (BN.roster.some(e => e.id === id)) counts[BN.votes[id]] = (counts[BN.votes[id]] || 0) + 1;
@@ -1382,8 +1384,9 @@ function lobbyScreen() {
     hits.push({ x, y: cy, w: cw, h: ch, fn: () => bnVote(si) });
   });
   const by = Math.min(H - (small ? 44 : 52), cy + ch + 4);
+  if (rk) { button(10, H - (small ? 44 : 52), 100, small ? 30 : 36, 'LEAVE', '#8a2a3a', () => { bnLeave(); }, 12); button(116, H - (small ? 44 : 52), 90, small ? 30 : 36, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 11); button(212, H - (small ? 44 : 52), 90, small ? 30 : 36, 'PLAYERS', '#3a3f58', () => openPlayers(), 10); write(BN.roster.length < (BN.cap || 2) ? 'Waiting for players ' + BN.roster.length + '/' + (BN.cap || 2) : BN.cd > 0 ? 'Starting in ' + Math.ceil(BN.cd) : 'Everyone is here!', W - 20, H - (small ? 29 : 34), '#ffe04a', small ? 13 : 16, 'right'); return; }
   button(10, H - (small ? 44 : 52), 100, small ? 30 : 36, 'LEAVE', '#8a2a3a', () => { bnLeave(); }, 12);
-  button(116, H - (small ? 44 : 52), 84, small ? 30 : 36, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 11); button(W < 640 ? 10 : 292, W < 640 ? H - (small ? 124 : 140) : H - (small ? 44 : 52), 90, small ? 30 : 36, voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9); button(204, H - (small ? 44 : 52), 84, small ? 30 : 36, 'INVITE', '#3a5a9a', () => { if (Acct.user) { G.scene = 'friends'; Acct.loadFriends().catch(() => { }); } else { G.scene = 'friends'; } }, 11);
+  button(116, H - (small ? 44 : 52), 84, small ? 30 : 36, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 11); button(W < 640 ? 10 : 292, W < 640 ? H - (small ? 124 : 140) : H - (small ? 44 : 52), 90, small ? 30 : 36, voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9); button(W < 640 ? 10 : 386, W < 640 ? H - (small ? 124 : 140) - (small ? 34 : 40) : H - (small ? 44 : 52), 84, small ? 30 : 36, 'PLAYERS', '#3a3f58', () => openPlayers(), 10); button(204, H - (small ? 44 : 52), 84, small ? 30 : 36, 'INVITE', '#3a5a9a', () => { if (Acct.user) { G.scene = 'friends'; Acct.loadFriends().catch(() => { }); } else { G.scene = 'friends'; } }, 11);
   if (host) {
     button(W - 160, H - (small ? 44 : 52), 150, small ? 30 : 36, 'START', '#2c9a50', () => bnStart(), 15);
     { const bw3 = Math.min(150, (W - 28) / 3), y2 = H - (small ? 82 : 98), h2 = small ? 26 : 32, x0 = W - 10 - 3 * bw3 - 8;
@@ -1502,7 +1505,7 @@ const Acct = {
   async refreshIfNeeded() { if (this.session && this.session.expires_at - 60 < Date.now() / 1000) { if (!this.refreshing) this.refreshing = this.api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', auth: false, body: { refresh_token: this.session.refresh_token } }).then(s => { this.setSession(s); this.refreshing = null; }, e => { this.refreshing = null; throw e; }); await this.refreshing; } },
   async loadProfile(u) { const rows = await this.api('/rest/v1/profiles?id=eq.' + u.id + '&select=username'); let prof; if (rows && rows[0] && typeof rows[0].username === 'string') prof = { username: rows[0].username }; else { const name = String(u.email || 'player').split('@')[0]; await this.api('/rest/v1/profiles', { method: 'POST', body: { id: u.id, username: name } }).catch(() => null); prof = { username: name }; } this.profile = prof; this.user = u; },
   ready() { return !!(this.user && this.profile); },
-  after() { BN.name = this.profile.username.toUpperCase().slice(0, 16); Inbox.start(); this.loadFriends().catch(() => { }); pullSave(); },
+  after() { BN.name = this.profile.username.toUpperCase().slice(0, 16); Inbox.start(); this.loadFriends().catch(() => { }); pullSave(); rankPull(); },
   async signUp(name, pass, agreed) {
     try { if (Date.now() - (+localStorage.getItem('dd_su') || 0) < 60000) throw new Error('Please wait a minute before making another account'); } catch (e) { if (/wait a minute/.test(e.message)) throw e; }
     name = (name || '').trim(); if (!agreed) throw new Error('Please tick the box to accept the Privacy Policy'); if (!this.validName(name)) throw new Error('Name: 3-16 letters, numbers or _'); if ((pass || '').length < 6) throw new Error('Password: at least 6 characters');
@@ -1577,7 +1580,7 @@ function acctStart() { if (typeof localStorage !== 'undefined' && !Acct.user) Ac
 // ---------------------------------------------------------------- saving: your fighter, weapons and win count follow your account
 const Stats = { wins: 0, matches: 0, kos: 0 };
 try { Object.assign(Stats, JSON.parse(localStorage.getItem('dd_brawl_stats') || '{}')); } catch (e) { }
-const saveBlob = () => ({ chr: G.chr, main: G.main, alt: G.alt, wins: Stats.wins, matches: Stats.matches, kos: Stats.kos, pts: RankState.pts, peak: RankState.peak, rw: RankState.wins, rl: RankState.losses, tut: (function () { try { return localStorage.getItem('dd_brawl_tut') ? 1 : 0; } catch (e) { return 0; } })() });
+const saveBlob = () => ({ chr: G.chr, main: G.main, alt: G.alt, wins: Stats.wins, matches: Stats.matches, kos: Stats.kos, tut: (function () { try { return localStorage.getItem('dd_brawl_tut') ? 1 : 0; } catch (e) { return 0; } })() });
 let saveTimer = 0;
 function saveAll() {
   try { localStorage.setItem('dd_brawl_stats', JSON.stringify(Stats)); } catch (e) { }
@@ -1589,7 +1592,6 @@ async function pullSave() {
   try {
     const rows = await Acct.api('/rest/v1/brawl_saves?user_id=eq.' + Acct.user.id + '&select=data'); const d = rows && rows[0] && rows[0].data; if (!d || typeof d !== 'object') { saveAll(); return; }
     Stats.wins = Math.max(Stats.wins, d.wins | 0); Stats.matches = Math.max(Stats.matches, d.matches | 0); Stats.kos = Math.max(Stats.kos, d.kos | 0);
-    if (typeof d.pts === 'number') { RankState.pts = Math.max(RankState.pts, d.pts | 0); RankState.peak = Math.max(RankState.peak, d.peak | 0, rankOf(RankState.pts)); RankState.wins = Math.max(RankState.wins, d.rw | 0); RankState.losses = Math.max(RankState.losses, d.rl | 0); try { localStorage.setItem('dd_brawl_rank', JSON.stringify(RankState)); } catch (e) { } }
     if (Number.isInteger(d.chr) && CHARS[d.chr] && unlocked(d.chr)) { G.chr = d.chr; if (MAINS.includes(d.main)) G.main = d.main; if (ALTS.includes(d.alt)) G.alt = d.alt; savePick(); } if (d.tut) { try { localStorage.setItem('dd_brawl_tut', '1'); } catch (e) { } }
     saveAll();
   } catch (e) { }
@@ -2138,6 +2140,7 @@ function assignTeams() { if (!G.teamMode) { G.teams = 0; for (const f of fighter
 const RQ = { size: 0, rt: null, members: {}, t0: 0, key: '', stable: 0, phase: '', me: '', msg: '', code: '', hostWait: 0 };
 const hash5 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } let c = ''; for (let i = 0; i < 5; i++) { c += ROOM_CHARS[(h >>> (i * 5)) % ROOM_CHARS.length]; h = Math.imul(h, 31) + 7; } return c; };
 async function rqStart(size) {
+  if (!Acct.ready()) { confirmBox('SIGN IN FOR RANKED', ['Ranked matches need an account,', 'so your rank is kept safe.', 'Sign in or make a free account?'], 'SIGN IN', () => openAccount()); return; }
   rqCancel(true); RQ.size = size; RQ.t0 = T; RQ.phase = 'search'; RQ.msg = ''; RQ.members = {}; RQ.key = ''; RQ.stable = 0; RQ.me = bnId(); G.scene = 'queue'; hits = [];
   try {
     const rt = new BrokerRT(BROKERS); const see = (s, add) => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.q) { if (add) RQ.members[k] = m; } } };
@@ -2150,8 +2153,8 @@ async function rqForm(first) {
   RQ.phase = 'found'; const code = hash5(first.map(m => m.id).join(',')), N = RQ.size * 2, host = first[0].id === RQ.me;
   { const old = RQ.rt; RQ.rt = null; if (old) setTimeout(() => { try { old.close(); } catch (e) { } }, 9000); }
   G.ranked = RQ.size; BN.name = BN.name;
-  if (host) { await bnCreate(code, N); if (BN.role === 'host') { BN.autoStart = { size: RQ.size, t: 0 }; } else { RQ.msg = 'Could not make the match.'; RQ.phase = 'error'; G.ranked = 0; } }
-  else { for (let i = 0; i < 9 && BN.role !== 'client' || (BN.role === 'client' && !BN.joined && i < 9); i++) { await new Promise(r => setTimeout(r, 1500)); if (RQ.phase !== 'found') return; await bnJoin(code); if (BN.joined) break; } if (BN.joined) BN.autoStart = { size: RQ.size, t: 0 }; else { RQ.msg = 'The match fell through. Searching again...'; G.ranked = 0; rqStart(RQ.size); } }
+  if (host) { await bnCreate(code, N); if (BN.role === 'host') { BN.autoStart = { size: RQ.size, t: 0, wait: 0 }; G.scene = 'queue'; hits = []; } else { RQ.msg = 'Could not make the match.'; RQ.phase = 'error'; G.ranked = 0; } }
+  else { for (let i = 0; i < 12 && !BN.joined; i++) { await new Promise(r => setTimeout(r, 1200)); if (RQ.phase !== 'found') return; await bnJoin(code, true); G.scene = BN.joined ? G.scene : 'queue'; if (BN.joined) break; } if (BN.joined) BN.autoStart = BN.autoStart || { size: RQ.size, t: 0 }; else { RQ.msg = 'The match fell through. Searching again...'; G.ranked = 0; rqStart(RQ.size); } }
 }
 function rqTick(dt) {
   if (RQ.phase !== 'search' || !RQ.rt) return; const N = RQ.size * 2, list = Object.entries(RQ.members).map(([id, m]) => ({ id, at: m.at || 0 })).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
@@ -2165,7 +2168,7 @@ function queueScreen() {
   const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
   const N = RQ.size * 2, got = Math.min(N, Object.keys(RQ.members).length), el = Math.floor(T - RQ.t0), dots = '.'.repeat(1 + Math.floor(T * 2) % 3);
   write(RQ.phase === 'found' ? 'MATCH FOUND!' : 'SEARCHING FOR ' + RQ.size + 'v' + RQ.size + dots, mid, small ? 40 : 70, '#ffe04a', small ? 22 : 32);
-  write(RQ.phase === 'found' ? 'Connecting to the other players...' : got + ' of ' + N + ' players found', mid, small ? 72 : 112, '#ffffff', small ? 13 : 16);
+  write(RQ.phase === 'found' ? 'Connecting to the other players...  ' + (BN.joined || BN.role === 'host' ? BN.roster.length : 0) + ' of ' + N : got + ' of ' + N + ' players found', mid, small ? 72 : 112, '#ffffff', small ? 13 : 16);
   for (let i = 0; i < N; i++) { const x = mid - (N * 34) / 2 + i * 34 + 17, y = small ? 110 : 160; box(x - 13, y - 13, 26, 26, i < got ? (i % 2 ? '#2a4a8a' : '#8a2a3a') : '#161a30'); if (i < got) write(String(i + 1), x, y, '#ffffff', 12); }
   write('Waiting: ' + el + 's   -   points go up when you win and down when you lose', mid, small ? 150 : 210, '#9aa4d8', small ? 10 : 12);
   if (RQ.msg) write(RQ.msg, mid, small ? 170 : 236, '#ff9a8a', 12);
@@ -2191,7 +2194,12 @@ function onlineScreen() {
 }
 // auto-start for ranked rooms (host) + countdown text for everybody
 function rankedTick(dt) {
-  if (BN.role === 'host' && BN.autoStart && G.scene === 'lobby') { if (BN.roster.length >= BN.cap) { BN.autoStart.t += dt; if (BN.autoStart.t > 3.2) { const sz = BN.autoStart.size; BN.autoStart = null; G.ranked = sz; G.hearts = 3; G.zombies = 0; G.teamMode = { assign: i => i % 2 }; BN.stageSel = Math.random() * STAGES.length | 0; bnStart(); } } else BN.autoStart.t = 0; }
+  if (BN.role !== 'host' || !BN.autoStart || (G.scene !== 'lobby' && G.scene !== 'queue')) return; const A = BN.autoStart;
+  if (BN.roster.length < BN.cap) { A.wait = (A.wait || 0) + dt; A.t = 0; BN.cd = 0; if (A.wait > 45) { bnLeave(true); RQ.msg = 'The match fell through. Search again.'; RQ.phase = 'error'; G.scene = 'queue'; hits = []; } return; }
+  if (G.scene === 'queue') { G.scene = 'lobby'; hits = []; A.sync = 0; bnEach('safe', bnRosterMsg()); }
+  A.t += dt; const allVoted = BN.roster.every(e => BN.votes[e.id] !== undefined); if (allVoted && !A.vAt) A.vAt = A.t; const left = allVoted ? Math.max(0, 3.2 - (A.t - A.vAt)) : Math.max(0, 14 - A.t);
+  BN.cd = left; A.sync = (A.sync || 0) - dt; if (A.sync <= 0) { A.sync = 1; bnEach('safe', bnRosterMsg()); }
+  if (left <= 0) { const sz = A.size; BN.autoStart = null; G.ranked = sz; G.mid = BN.code + '-' + Date.now().toString(36); G.hearts = 3; G.zombies = 0; G.teamMode = { assign: i => i % 2 }; BN.stageSel = bnPickMap(); bnStart(); }
 }
 
 
@@ -2255,6 +2263,65 @@ function confirmDraw() {
   const bw = Math.min(170, (pw - 30) / 2); button(x + 10, y + ph - (small ? 44 : 56), bw, small ? 34 : 42, 'NO', '#3a3f58', () => confirmClose(false), 14); button(x + pw - bw - 10, y + ph - (small ? 44 : 56), bw, small ? 34 : 42, c.yesLabel, '#2c9a50', () => confirmClose(true), 13);
 }
 
+
+// ================================================================ SAFETY: mute / report players, voice only in friends rooms, and ranks that the server checks
+Voice.mutedIds = new Set(); Voice.deaf = false; Voice.map = [];
+function voiceApplyMutes() {
+  for (const k in Voice.els) { let id = k.split(':')[0]; if (BN.role === 'client' && id[0] === 'L') id = Voice.map[+id.slice(1)]; try { Voice.els[k].muted = Voice.deaf || Voice.mutedIds.has(id); } catch (e) { } }
+}
+const _voicePlay = voicePlay;
+voicePlay = function (id, track) { _voicePlay(id, track); voiceApplyMutes(); };
+const _voiceOnTrack = voiceOnTrack;
+voiceOnTrack = function (id, ev) {
+  if (BN.role === 'client' && ev.track && ev.track.kind === 'audio') { const rec = BN.peers[id]; if (rec) { const lane = rec.pc.getTransceivers().filter(t => t.receiver && t.receiver.track && t.receiver.track.kind === 'audio').indexOf(ev.transceiver); voicePlay('L' + lane, ev.track); return; } }
+  return _voiceOnTrack(id, ev);
+};
+// the host tells each friend whose voice is in which lane
+const _voiceRoute = voiceRoute;
+voiceRoute = function () {
+  _voiceRoute(); if (BN.role !== 'host') return; const ids = Object.keys(BN.peers);
+  for (const b of ids) bnSend(b, 'safe', { t: 'vmap', l: [BN.me].concat(ids.filter(a => a !== b)) });
+};
+function playerName(id) { const e = BN.roster.find(q => q.id === id); return e ? e.name : 'PLAYER'; }
+// ---- the players panel (mute / report)
+const PL = { open: false, report: null, msg: '', t: 0 };
+const REPORT_REASONS = ['OFFENSIVE VOICE OR WORDS', 'HARASSMENT / BULLYING', 'CHEATING', 'SOMETHING ELSE'];
+function openPlayers() { PL.open = true; PL.report = null; PL.msg = ''; hits = []; }
+async function sendReport(id, reason) {
+  const name = playerName(id), msg = 'PLAYER REPORT: ' + name + ' (' + id.slice(0, 6) + ') - ' + reason + ' - room ' + BN.code + (G.ranked ? ' ranked' : '') + ' - by ' + (Acct.profile ? Acct.profile.username : BN.name);
+  PL.msg = 'Sending...'; try { await Acct.api('/rest/v1/rpc/report_bug', { method: 'POST', body: { p_msg: msg, p_info: 'player report' } }); PL.msg = 'Reported ' + name + '. Thank you!'; } catch (e) { PL.msg = 'Could not send. Check your internet.'; }
+  PL.report = null;
+}
+function playersDraw() {
+  if (!PL.open) return; const W = innerWidth, H = innerHeight, small = H < 430; hits = []; sx.fillStyle = 'rgba(4,6,16,0.94)'; sx.fillRect(0, 0, W, H);
+  const pw = Math.min(520, W - 16), x = W / 2 - pw / 2; write(PL.report ? 'REPORT ' + playerName(PL.report) : 'PLAYERS', W / 2, small ? 18 : 30, '#ffe04a', small ? 18 : 24);
+  if (PL.report) { REPORT_REASONS.forEach((r, i) => button(x, (small ? 40 : 62) + i * (small ? 40 : 52), pw, small ? 34 : 44, r, '#3a4468', () => sendReport(PL.report, r), small ? 12 : 14)); button(x, H - (small ? 44 : 56), pw, small ? 32 : 40, 'CANCEL', '#8a2a3a', () => { PL.report = null; }, 13); }
+  else {
+    const others = BN.roster.filter(e => e.id !== BN.me), rh = small ? 34 : 44; let y = small ? 38 : 58;
+    if (!others.length) write('Nobody else is here yet.', W / 2, y + 20, '#9aa4d8', 13);
+    others.forEach(e => { const muted = Voice.mutedIds.has(e.id); box(x, y, pw, rh, '#232a48'); write(e.name, x + 10, y + rh / 2, '#ffffff', small ? 12 : 14, 'left'); const bw = Math.min(110, pw * 0.26); button(x + pw - bw * 2 - 14, y + 4, bw, rh - 8, muted ? 'UNMUTE' : 'MUTE', muted ? '#c8802a' : '#3a5a9a', () => { if (muted) Voice.mutedIds.delete(e.id); else Voice.mutedIds.add(e.id); voiceApplyMutes(); }, 11); button(x + pw - bw - 6, y + 4, bw, rh - 8, 'REPORT', '#8a2a3a', () => { PL.report = e.id; PL.msg = ''; }, 11); y += rh + 6; });
+    button(x, Math.min(y + 4, H - (small ? 90 : 112)), pw, small ? 30 : 38, Voice.deaf ? 'SPEAKERS: OFF (TAP)' : 'SPEAKERS: ON (TAP)', Voice.deaf ? '#8a2a3a' : '#2c9a50', () => { Voice.deaf = !Voice.deaf; voiceApplyMutes(); }, 12);
+    button(x, H - (small ? 44 : 56), pw, small ? 32 : 40, 'DONE', '#3a3f58', () => { PL.open = false; hits = []; }, 14);
+  }
+  if (PL.msg) write(PL.msg, W / 2, H - (small ? 56 : 72), PL.msg.startsWith('Reported') ? '#8fd45a' : '#ffe04a', small ? 11 : 13);
+}
+// ---- ranks kept by the server (when brawl_rank.sql has been run); the game still works without it
+RankState.server = false;
+async function rankPull() {
+  if (!Acct.ready()) return false;
+  try { const r = await Acct.rpc('brawl_my_rank'); if (r && typeof r.pts === 'number') { RankState.server = true; RankState.pts = r.pts | 0; RankState.peak = Math.max(RankState.peak | 0, r.peak | 0, rankOf(RankState.pts)); RankState.wins = r.wins | 0; RankState.losses = r.losses | 0; try { localStorage.setItem('dd_brawl_rank', JSON.stringify(RankState)); } catch (e) { } return true; } } catch (e) { }
+  return false;
+}
+const _rankMatch = rankMatch;
+rankMatch = function (won, size) {
+  if (!Acct.ready() || !G.mid) return _rankMatch(won, size);
+  const before = rankOf(RankState.pts), gain = 22 + size * 3, loss = 16 + size * 2, res = { delta: won ? gain : -loss, before, after: before, up: false, down: false, pending: true };
+  Acct.rpc('brawl_report', { p_match: G.mid, p_won: !!won, p_size: size }).then(async () => {
+    for (const wait of [2500, 6000, 15000]) { await new Promise(r => setTimeout(r, wait)); const old = RankState.pts; if (await rankPull() && RankState.pts !== old) { res.after = rankOf(RankState.pts); res.up = res.after > before; res.down = res.after < before; res.pending = false; res.delta = RankState.pts - old; break; } }
+  }).catch(() => { const r = _rankMatch(won, size); Object.assign(res, r, { pending: false }); });
+  return res;
+};
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -2262,7 +2329,7 @@ const keysClear = () => { for (const k in keys) keys[k] = false; joy.id = null; 
 const view = { ox: 0, oy: 0, s: 2 };
 const toStage = (cx, cy) => [(cx * DPR - view.ox) / view.s, (cy * DPR - view.oy) / view.s];
 function tapAt(x, y) { for (let i = hits.length - 1; i >= 0; i--) { const b = hits[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { tone(660, 990, 0.07, 0.12, 'square'); b.fn(); return true; } } return false; }
-const pad = () => ({ atk: { x: innerWidth - 66, y: innerHeight - 84, r: 46 }, spear: { x: innerWidth - 162, y: innerHeight - 52, r: 33 }, roll: { x: innerWidth - 60, y: innerHeight - 188, r: 32 }, hook: { x: innerWidth - 158, y: innerHeight - 146, r: 32 }, item: { x: innerWidth - 252, y: innerHeight - 92, r: 30 }, taunt: { x: innerWidth - 250, y: innerHeight - 168, r: 22 }, special: { x: innerWidth - 168, y: innerHeight - 226, r: 28 } });
+const pad = () => ({ atk: { x: innerWidth - 66, y: innerHeight - 84, r: 46 }, spear: { x: innerWidth - 162, y: innerHeight - 52, r: 33 }, roll: { x: innerWidth - 60, y: innerHeight - 188, r: 32 }, hook: { x: innerWidth - 158, y: innerHeight - 146, r: 32 }, item: { x: innerWidth - 252, y: innerHeight - 92, r: 30 }, taunt: { x: innerWidth - 232, y: innerHeight - 190, r: 19 }, special: { x: innerWidth - 168, y: innerHeight - 226, r: 28 } });
 function readInput(f) {
   const i_ = f.in; let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
   i_.run = !!(keys.ShiftLeft || keys.ShiftRight);
@@ -2294,6 +2361,7 @@ addEventListener('keydown', e => {
   keys[c] = true;
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('touchend', () => { audioStart(); }, { passive: true }); addEventListener('orientationchange', () => { try { setTimeout(fit, 200); } catch (e) { } });
 addEventListener('blur', () => { keysClear(); if (G.scene === 'play') G.paused = true; });
 addEventListener('contextmenu', e => e.preventDefault());
 screenCv.addEventListener('pointerdown', e => {
@@ -2353,11 +2421,11 @@ function installApp() { if (installEv) { installEv.prompt(); installEv.userChoic
 function titleScreen() {
   const gr = sx.createLinearGradient(0, 0, 0, innerHeight); gr.addColorStop(0, '#1a3a1a'); gr.addColorStop(1, '#2a5a2a'); sx.fillStyle = gr; sx.fillRect(0, 0, innerWidth, innerHeight);
   const t = thumb(0); sx.imageSmoothingEnabled = false; sx.globalAlpha = 0.5; sx.drawImage(t, 0, 0, innerWidth, innerHeight); sx.globalAlpha = 1; sx.fillStyle = 'rgba(8,14,8,0.55)'; sx.fillRect(0, 0, innerWidth, innerHeight);
-  const bob = Math.sin(T * 3) * 5, big = Math.min(54, innerWidth / 11);
-  write('DEAD DROP', innerWidth / 2, innerHeight * 0.24 + bob, '#ffe04a', big); write('BRAWL', innerWidth / 2, innerHeight * 0.24 + big * 0.95 + bob, '#ff6a5a', big * 1.1);
-  const im = heroMenu(G.chr).down.run[Math.floor(T * 14) % 8], s = Math.min(5, innerWidth / 120); sx.drawImage(im, innerWidth / 2 - 18 * s, innerHeight * 0.55 - 31 * s, 36 * s, 36 * s);
+  const bob = Math.sin(T * 3) * 3, big = Math.min(54, innerWidth / 11, innerHeight / 7.5), ly0 = Math.max(big * 0.7, innerHeight * 0.1) + 6;
+  write('DEAD DROP', innerWidth / 2, ly0 + bob, '#ffe04a', big); write('BRAWL', innerWidth / 2, ly0 + big * 0.95 + bob, '#ff6a5a', big * 1.1);
+  { const top_ = ly0 + big * 0.95 + big * 0.62 + 8, bot_ = innerHeight - 90 - 8, avail = Math.max(40, bot_ - top_), s = Math.min(5, innerWidth / 120, avail / 38), cy_ = top_ + avail / 2 + 15 * s, im = heroMenu(G.chr).down.run[Math.floor(T * 14) % 8]; sx.drawImage(im, innerWidth / 2 - 18 * s, cy_ - 31 * s, 36 * s, 36 * s); accDraw(sx, G.chr, innerWidth / 2, cy_, s, T); }
   { const bw_ = Math.min(200, (innerWidth - 30) / 2); button(innerWidth / 2 - bw_ - 5, innerHeight - 90, bw_, 48, 'PLAY', '#2c9a50', () => { let seen = true; try { seen = !!localStorage.getItem('dd_brawl_tut'); } catch (e) { } if (!seen) startTutorial(); else { G.scene = 'chars'; hits = []; } }, 20); button(innerWidth / 2 + 5, innerHeight - 90, bw_, 48, 'ONLINE', '#3a5a9a', () => { G.scene = 'online'; BN.err = ''; hits = []; }, 18); }
-  rankBadge(10, 10, Math.min(190, innerWidth * 0.3));
+  rankBadge(10, 10, Math.min(190, innerWidth * 0.22));
   if (!standalone() && (installEv || isIOS())) { const iw = Math.min(150, innerWidth * 0.22); button(innerWidth - iw - 10, 10, iw, 30, 'INSTALL APP', '#6a4ac8', () => installApp(), 11); }
   if (iosTip && T - iosTip < 9) { const w_ = Math.min(360, innerWidth - 20); box(innerWidth / 2 - w_ / 2, innerHeight * 0.3, w_, 78, '#2a2a5a'); write('To install on iPhone / iPad:', innerWidth / 2, innerHeight * 0.3 + 18, '#ffe04a', 13); write('tap the Share button, then', innerWidth / 2, innerHeight * 0.3 + 40, '#ffffff', 12); write('"Add to Home Screen"', innerWidth / 2, innerHeight * 0.3 + 60, '#ffffff', 12); }
   { const bw_ = Math.min(200, (innerWidth - 30) / 2), by_ = innerHeight - 34; button(innerWidth / 2 - bw_ - 5, by_, bw_, 26, 'HOW TO PLAY', '#3a3f58', () => startTutorial(), 11); button(innerWidth / 2 + 5, by_, bw_, 26, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') + '  (' + Acct.profile.username + ')' : 'SIGN IN', '#3a3f58', () => { if (Acct.user) { G.scene = 'friends'; hits = []; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 11); }
@@ -2402,7 +2470,7 @@ function hud() {
   else write('YOU ' + Math.round(me_.pct) + '%   ' + (G.hl ? '\u2665'.repeat(Math.max(0, me_.hearts === undefined ? G.hl : me_.hearts)) : 'KOs ' + me_.kos + '/' + G.target) + '   FALLS ' + me_.falls, 12, 18, '#ffffff', 12, 'left');
   if (BN.role) button(innerWidth - 78, 8, 32, 28, Voice.on ? (Voice.muted ? 'x' : 'MIC') : 'MIC', Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9);
   button(innerWidth - 40, 8, 32, 28, '||', '#232a48', () => { G.paused = true; hits = []; keysClear(); }, 13);
-  write(stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, 14, '#ffffffcc', 11);
+  if (!touch || stage.t < 4) write(stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, touch ? 34 : 14, '#ffffffcc', 11);
   if (touch && !G.paused) {
     const p = pad(), circle = (b, fill, label, size) => { sx.lineWidth = 3; sx.strokeStyle = 'rgba(255,255,255,0.6)'; sx.fillStyle = fill; sx.beginPath(); sx.arc(b.x, b.y, b.r, 0, TAU); sx.fill(); sx.stroke(); write(label, b.x, b.y, '#ffffff', size || 13); };
     circle(p.atk, 'rgba(230,60,80,0.75)', 'HIT', 16); circle(p.spear, 'rgba(180,90,30,0.7)', me_.alt === 'bow' ? 'BOW' : 'SPEAR', 11); circle(p.roll, 'rgba(16,22,40,0.5)', 'ROLL', 12); circle(p.hook, 'rgba(200,150,30,0.7)', 'HOOK', 12); circle(p.item, me_.item ? 'rgba(150,70,220,0.85)' : 'rgba(16,22,40,0.4)', me_.item ? 'USE' : 'ITEM', 12); circle(p.taunt, 'rgba(16,22,40,0.5)', 'TAUNT', 9); circle(p.special, me_.spCd > 0.02 ? 'rgba(16,22,40,0.55)' : 'rgba(60,160,220,0.85)', 'SPECIAL', 9); if (me_.spCd > 0.02) { const S = SPECIALS[CHARS[me_.chr || 0].sp], u = clamp(me_.spCd / (S ? S.cd : 6), 0, 1); sx.fillStyle = 'rgba(0,0,0,0.55)'; sx.beginPath(); sx.moveTo(p.special.x, p.special.y); sx.arc(p.special.x, p.special.y, p.special.r, -Math.PI / 2, -Math.PI / 2 + TAU * u); sx.closePath(); sx.fill(); }
@@ -2419,7 +2487,7 @@ function hud() {
   if (G.paused) {
     sx.fillStyle = 'rgba(8,10,24,0.82)'; sx.fillRect(0, 0, innerWidth, innerHeight); hits = [];
     const mid = innerWidth / 2, H = innerHeight, short = H < 430;
-    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], [voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()], ['LEAVE ROOM', '#8a2a3a', () => bnLeave()]]
+    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()], [voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()], ['LEAVE ROOM', '#8a2a3a', () => bnLeave()]]
       : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; startStage(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => startStage(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
     const cols = short ? 2 : 1, bw = Math.min(230, (innerWidth - 30) / cols - 6), bh = short ? 34 : 40, gap = short ? 8 : 10, rows = Math.ceil(items.length / cols), total = rows * (bh + gap) - gap, y0 = Math.max(56, (H - total) / 2 + 14);
     write('PAUSED', mid, y0 - 30, '#ffffff', short ? 22 : 28);
@@ -2461,9 +2529,9 @@ function render() {
     const [a, b, vw, vh] = camStep(camFresh); camFresh = false;
     sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height);
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
-    sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); sx.restore();
+    sx.save(); sx.scale(DPR, DPR); hud(); drawPodium(); playersDraw(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -2484,7 +2552,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.BR = {
-  rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
