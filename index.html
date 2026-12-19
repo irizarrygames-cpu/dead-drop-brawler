@@ -1840,7 +1840,8 @@ function podSprite(f, cx, feetY, sc, t, happy) {
   else { const set = zedSetOf(f.look), img = happy ? set.walk[Math.floor(t * 10) % 4] : set.walk[0]; sx.drawImage(img, cx - 15 * sc, feetY - 29 * sc, img.width * sc, img.height * sc); }
 }
 function drawPodium() {
-  const O = G.over; if (!O || !G.hl || !O.pod || O.t < 1.6) return; const W = innerWidth, H = innerHeight, u = O.t - 1.6, n = Math.min(4, O.pod.length), S = O.snd = O.snd || {};
+  const O = G.over; if (!O || !G.hl || !O.pod || O.t < 1.6) return;
+  if (G.tourLive) { hits = []; sx.fillStyle = 'rgba(4,4,14,0.55)'; sx.fillRect(0, innerHeight * 0.4, innerWidth, 70); write(O.winner === fighters[0] ? 'YOU WIN THE MATCH!' : O.winner.name + ' WINS THE MATCH!', innerWidth / 2, innerHeight * 0.4 + 35, '#ffe04a', Math.min(32, innerWidth / 20)); return; } const W = innerWidth, H = innerHeight, u = O.t - 1.6, n = Math.min(4, O.pod.length), S = O.snd = O.snd || {};
   if (!G.podState || G.podState.o !== O) G.podState = { o: O, conf: [], last: O.t };
   const P = G.podState, dt = Math.max(0, Math.min(0.1, O.t - P.last)); P.last = O.t; hits = [];
   // dark stage with sweeping spotlights
@@ -1866,7 +1867,7 @@ function drawPodium() {
       if (p !== 0) sx.globalAlpha = 1; const fy = top - drop - bounce, jump = win ? Math.abs(Math.sin(T * 7)) * 14 : 0;
       podSprite(f, cx, fy - jump, sc, T, win); sx.globalAlpha = 1;
       if (win) { /* crown */ const w2 = 6 * sc, cy = fy - jump - 21 * sc - w2 * 0.5; sx.fillStyle = OUT; sx.fillRect(cx - w2 - 2, cy - 2, w2 * 2 + 4, w2 * 0.8 + 4); sx.fillStyle = '#ffcf4a'; sx.fillRect(cx - w2, cy, w2 * 2, w2 * 0.8); for (let q = -1; q <= 1; q++) { sx.fillStyle = OUT; sx.fillRect(cx + q * w2 * 0.7 - 4, cy - w2 * 0.6, 8, w2 * 0.6 + 2); sx.fillStyle = '#ffcf4a'; sx.fillRect(cx + q * w2 * 0.7 - 2, cy - w2 * 0.6 + 1, 4, w2 * 0.6); } }
-      if (k >= 1) { const lab = String(f === fighters[0] ? 'YOU' : f.name).slice(0, 12), fs = clamp(bw * 1.55 / Math.max(5, lab.length), 9, 15); sx.fillStyle = 'rgba(0,0,0,0.55)'; sx.fillRect(cx - bw / 2, base - fs - 12, bw, fs + 10); write(lab, cx, base - fs / 2 - 7, '#ffffff', fs); }
+      if (k >= 1) { const lab = String(f === fighters[0] ? 'YOU' : f.name).slice(0, 12), fs = clamp(bw * 1.55 / Math.max(5, lab.length), 9, 15); sx.fillStyle = 'rgba(0,0,0,0.55)'; sx.fillRect(cx - bw / 2, base - fs - 12, bw, fs + 10); write(lab, cx, base - fs / 2 - 7, '#ffffff', fs); if (O.koth) write(Math.floor(f.koth || 0) + ' PTS', cx, base + 11, '#ffe04a', 11); }
     }
   }
   // the winner announcement
@@ -1876,8 +1877,9 @@ function drawPodium() {
   for (let i = P.conf.length - 1; i >= 0; i--) { const c = P.conf[i]; c.life -= dt; if (c.life <= 0 || c.y > H + 20) { P.conf.splice(i, 1); continue; } c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 260 * dt * (c.vy < 0 ? 1 : 0.15); sx.fillStyle = c.c; sx.fillRect(c.x, c.y, 6, 4); }
   if (P.conf.length > 400) P.conf.splice(0, P.conf.length - 400);
   // buttons once the show is over
-  if (u > tw + 2.5) { const bwid = Math.min(190, (W - 30) / 2); if (BN.role === 'client') write('waiting for the host...', W - 20 - bwid, H - 30, '#9aa4d8', 12, 'right'); else button(W / 2 - bwid - 5, H - 50, bwid, 38, 'PLAY AGAIN', '#2c9a50', () => restartMatch(stage.i), 14);
-    button(W / 2 + 5, H - 50, bwid, 38, BN.role ? 'LEAVE' : 'MENU', '#8a2a3a', () => { if (BN.role) bnLeave(); else { G.scene = 'title'; fighters.length = 0; G.over = null; hits = []; } }, 14); }
+  const rkw = O.rk ? Math.min(230, W * 0.34) : 0; if (rkw) rankResult(8, H - 50, rkw, O);
+  if (u > tw + 2.5) { const bx0 = rkw ? Math.max(rkw + 20, W / 2 - 195) : 0, bwid = Math.min(190, rkw ? (W - bx0 - 18) / 2 : (W - 30) / 2), bl = rkw ? bx0 : W / 2 - bwid - 5; if (BN.role === 'client') write('waiting for the host...', bl + bwid, H - 30, '#9aa4d8', 12, 'right'); else button(bl, H - 50, bwid, 38, 'PLAY AGAIN', '#2c9a50', () => restartMatch(stage.i), 14);
+    button(bl + bwid + 10, H - 50, bwid, 38, BN.role ? 'LEAVE' : 'MENU', '#8a2a3a', () => { if (BN.role) bnLeave(); else { G.scene = 'title'; fighters.length = 0; G.over = null; hits = []; } }, 14); }
 }
 
 
@@ -2344,8 +2346,8 @@ function charScreen() {
     const ay = py + ph - (small ? 28 : 36); write('SECOND WEAPON (F)', bx, ay - 8, '#ffffff', small ? 8 : 9, 'left'); const n = ALTS.length, g2 = 4, w2 = (pw - 24 - (n - 1) * g2) / n; ALTS.forEach((id, k) => { const x = bx + k * (w2 + g2), sel = G.alt === id; box(x, ay, w2, small ? 20 : 26, sel ? '#c8802a' : '#3a3f58'); write(WNAME[id], x + w2 / 2, ay + (small ? 10 : 13), '#ffffff', small ? 8 : 10); hits.push({ x, y: ay, w: w2, h: small ? 20 : 26, fn: () => { G.alt = id; savePick(); tone(700, 1000, 0.08, 0.1, 'square'); } }); });
   }
   button(106, H - foot + 8, Math.min(150, leftW - 100), small ? 30 : 36, G.cpage ? '< FIRST 16' : 'MORE FIGHTERS >', '#3a5a9a', () => { G.cpage = G.cpage ? 0 : 1; hits = []; }, small ? 11 : 12);
-  const room = !!BN.role; button(10, H - foot + 8, 90, small ? 30 : 36, '< BACK', '#3a3f58', () => { if (room) { bnSetPick(); G.scene = BN.joined ? 'lobby' : 'online'; } else G.scene = 'title'; hits = []; }, 12);
-  button(W - 170, H - foot + 8, 160, small ? 30 : 36, room ? 'DONE' : 'NEXT: ARENA >', '#2c9a50', () => { if (room) { bnSetPick(); G.scene = BN.joined ? 'lobby' : 'online'; } else G.scene = 'select'; hits = []; }, 13);
+  const room = !!BN.role, back = G.charBack; button(10, H - foot + 8, 90, small ? 30 : 36, '< BACK', '#3a3f58', () => { if (room) { bnSetPick(); G.scene = BN.joined ? 'lobby' : 'online'; } else G.scene = back || 'title'; hits = []; }, 12);
+  button(W - 170, H - foot + 8, 160, small ? 30 : 36, room || back ? 'DONE' : 'NEXT: ARENA >', '#2c9a50', () => { if (room) { bnSetPick(); G.scene = BN.joined ? 'lobby' : 'online'; } else G.scene = back || 'select'; hits = []; }, 13);
 }
 
 
@@ -2394,7 +2396,7 @@ function onlineScreen() {
   write('WITH FRIENDS', lx + pw / 2, y0 + 14, '#8fd45a', small ? 12 : 14); write('RANKED  -  RANDOM PLAYERS', rx + pw / 2, y0 + 14, '#ffcf4a', small ? 11 : 13);
   button(lx + 10, y0 + 30, pw - 20, bh, 'MAKE A ROOM  (UP TO 6)', '#2c9a50', () => { bnCreate(); }, small ? 12 : 14); button(lx + 10, y0 + 30 + bh + gap, pw - 20, bh, 'MAKE A PARTY  (UP TO 3)', '#c8802a', () => { bnCreate(null, 3, 'party'); }, small ? 12 : 14); button(lx + 10, y0 + 30 + 2 * (bh + gap), pw - 20, bh, 'JOIN WITH A CODE', '#3a5a9a', () => askText('TYPE THE ROOM OR PARTY CODE', '', 5, 'code', c => bnJoin(c)), small ? 12 : 14);
   write('Friends games never change your rank.', lx + pw / 2, y0 + 30 + 3 * (bh + gap) + 6, '#9aa4d8', small ? 9 : 10);
-  rankBadge(rx + 10, y0 + 28, pw - 20); const bw3 = (pw - 20 - 12) / 3; ['1v1', '2v2', '3v3'].forEach((t, i) => button(rx + 10 + i * (bw3 + 6), y0 + 28 + 34 + gap, bw3, bh + 6, t, '#c8802a', () => rqStart(i + 1), small ? 14 : 17));
+  rankBadge(rx + 10, y0 + 28, pw - 20); hits.push({ x: rx + 10, y: y0 + 28, w: pw - 20, h: 34, fn: () => openRank('online') }); const bw3 = (pw - 20 - 12) / 3; ['1v1', '2v2', '3v3'].forEach((t, i) => button(rx + 10 + i * (bw3 + 6), y0 + 28 + 34 + gap, bw3, bh + 6, t, '#c8802a', () => rqStart(i + 1), small ? 14 : 17));
   { const fy = y0 + 28 + 34 + gap + bh + 6 + 8; button(rx + 10, fy, pw - 20, bh, 'FFA  -  FREE FOR ALL (6 PLAYERS)', '#a83a8a', () => rqStart(0), small ? 12 : 14); write('Win to climb, lose to drop.', rx + pw / 2, fy + bh + (small ? 12 : 16), '#9aa4d8', small ? 10 : 11); write('Higher ranks unlock more fighters.', rx + pw / 2, fy + bh + (small ? 25 : 32), '#9aa4d8', small ? 10 : 11); }
   const by = H - (small ? 46 : 58), n = 4, bw = Math.min(150, (W - 20 - (n - 1) * 6) / n), x0 = mid - (n * bw + (n - 1) * 6) / 2, h = small ? 32 : 40;
   button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12); button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { if (nameBad(String(t).toUpperCase())) { BN.err = 'Please pick a different name'; return; } BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
@@ -2404,9 +2406,9 @@ function onlineScreen() {
 
 // ---------------------------------------------------------------- every match lasts at most 8 minutes: then the most hearts wins
 const MATCH_SECS = 480;
-const matchLeft = () => Math.max(0, MATCH_SECS - (stage.t || 0));
+const matchLeft = () => Math.max(0, (G.koth ? KOTH_SECS : MATCH_SECS) - (stage.t || 0));
 function matchClock() {
-  if (G.over || G.tut || G.demo || G.scene !== 'play' || BN.role === 'client') return; if ((stage.t || 0) < MATCH_SECS) return;
+  if (G.over || G.tut || G.demo || G.koth || G.scene !== 'play' || BN.role === 'client') return; if ((stage.t || 0) < MATCH_SECS) return;
   const all = fighters.filter(f => f.kind !== 'wild'); if (all.length < 2) return;
   const score = f => (G.hl ? Math.max(0, f.hearts === undefined ? G.hl : f.hearts) * 1000 : (f.kos | 0) * 1000) - Math.min(900, f.pct || 0) + (f.out ? -5000 : 0) + (f === fighters[0] ? 0.001 : 0);
   let order;
@@ -3743,6 +3745,424 @@ paintStage = function (d, R) { _paintStage(d, R); try { artPass(d); } catch (e) 
   }
 })();
 
+// ================================================================ MORE WAYS TO PLAY: rank road, KING OF THE HILL, and the knockout CUP with a bracket and a trophy
+G.koth = null; G.tour = null; G.tourLive = null; G.charBack = null;
+const KOTH_SECS = 180, KOTH_GOAL = 25, KOTH_MOVE = 25;
+let HILL_RX = 46, HILL_RY = 32;      // smaller on arenas made of little islands
+const CUP = { wins: 0 };
+try { CUP.wins = Math.max(0, +localStorage.getItem('dd_brawl_cups') | 0); } catch (e) { }
+const goScene = s => { G.scene = s; G.paused = false; hits = []; };
+function clearMatch() { fighters.length = 0; G.over = null; G.koth = null; G.tourLive = null; G.paused = false; }
+const spread = n => {
+  const cx = stage.spawns.reduce((a, q) => a + q[0], 0) / stage.spawns.length, cy = stage.spawns.reduce((a, q) => a + q[1], 0) / stage.spawns.length;
+  fighters.forEach((f, k) => { const an = k / n * TAU + 0.4, x = cx + Math.cos(an) * 64, y = cy + Math.sin(an) * 40; if (inside(x, y)) { f.x = x; f.y = y; } f.aim = Math.atan2(cy - f.y, cx - f.x); });
+};
+// a small portrait of any fighter for the menus
+function faceDraw(ci, cx, feetY, sc, happy) {
+  if (!menuSets[ci] && !charSets[ci]) menuSets[ci] = CHARS[ci].pal ? buildHero(ci, ['down'], true) : FR;
+  const set = heroMenu(ci).down, img = happy ? set.run[Math.floor(T * 12) % 8] : set.idle[Math.floor(T * 3) % 4];
+  sx.imageSmoothingEnabled = false; sx.drawImage(img, cx - 18 * sc, feetY - 31 * sc, 36 * sc, 36 * sc); accDraw(sx, ci, cx, feetY, sc, T);
+}
+
+// ---------------------------------------------------------------- leaving a mode: any other match start forgets it
+const _startStageM = startStage;
+startStage = function (i) { G.koth = null; G.tourLive = null; _startStageM(i); };
+const _restartM = restartMatch;
+restartMatch = function (i) { if (G.tourLive) return; if (G.koth) { startKoth(i); return; } _restartM(i); };      // a cup match cannot be restarted
+
+// ================================================================ KING OF THE HILL
+const inHill = f => { const h = G.koth.hill, dx = (f.x - h.x) / HILL_RX, dy = (f.y - h.y) / HILL_RY; return dx * dx + dy * dy < 1; };
+const hillOk = (x, y) => { for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; if (!inside(x + Math.cos(a) * HILL_RX * 0.8, y + Math.sin(a) * HILL_RY * 0.8)) return false; } return inside(x, y) && !stage.props.some(p => p.r && !p.dead && Math.hypot(p.x - x, p.y - y) < p.r + 14); };
+// the ground you can walk to from the first spawn (so the hill is never on an island nobody can reach)
+function walkable() {
+  const C = 8, w = Math.ceil(SW / C), h = Math.ceil(SH / C), seen = new Uint8Array(w * h), q = [];
+  for (const s of stage.spawns) { const i = Math.floor(s[1] / C) * w + Math.floor(s[0] / C); if (i >= 0 && i < w * h && !seen[i]) { seen[i] = 1; q.push(i); } }
+  while (q.length) { const i = q.pop(), x = i % w, y = i / w | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b, j = ny * w + nx; if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[j] || !inside(nx * C + 4, ny * C + 4)) continue; seen[j] = 1; q.push(j); } }
+  return (x, y) => !!seen[Math.floor(y / C) * w + Math.floor(x / C)];
+}
+function hillSpot(prev) {
+  const reach = G.koth.reach;
+  for (const k of [1, 0.75, 0.55, 0.42]) { HILL_RX = Math.round(46 * k); HILL_RY = Math.round(32 * k); const q = hillTry(prev, reach); if (q) return q; }
+  for (let k = 0; k < 3000; k++) { const x = 20 + Math.random() * (SW - 40), y = 20 + Math.random() * (SH - 40); if (hillOk(x, y)) return { x, y }; }      // separate little islands: any solid spot
+  return prev || { x: stage.spawns[0][0], y: stage.spawns[0][1] };
+}
+function hillTry(prev, reach) {
+  for (const far of [110, 60, 0]) for (let k = 0; k < 260; k++) { const x = 30 + Math.random() * (SW - 60), y = 30 + Math.random() * (SH - 60); if (!hillOk(x, y) || !reach(x, y)) continue; if (prev && Math.hypot(x - prev.x, y - prev.y) < far) continue; return { x, y }; }
+  return null;
+}
+function startKoth(i) {
+  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode };
+  G.zombies = 0; G.hearts = 0; G.teamMode = null; G.ranked = 0; G.botMatch = false; G.ffa = false; G.target = 9999;
+  startStage(i); addBots(5); G.teams = 0; for (const f of fighters) { f.team = undefined; f.koth = 0; f.inv = 1.5; }
+  spread(6); scaleAI(); G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode;
+  G.koth = { reach: walkable(), hill: null, left: KOTH_MOVE, owner: null, contested: false, pts: 0 }; G.koth.hill = hillSpot(null);
+  popText(SW / 2, 74, 'KING OF THE HILL', '#ffe04a', true);
+}
+const kothOrder = () => fighters.filter(f => f.kind !== 'wild').slice().sort((a, b) => (b.koth || 0) - (a.koth || 0));
+function kothWin() {
+  const order = kothOrder(), winner = order[0];
+  G.hl = 1; for (const f of fighters) { f.hearts = 1; f.out = false; }      // the podium takes over from here
+  G.over = { winner, t: 0, pod: order, koth: true }; popText(SW / 2, 80, winner === fighters[0] ? 'YOU WIN!' : winner.name + ' WINS!', '#ffe04a', true);
+  [523, 659, 784, 1047].forEach((fr, i) => tone(fr, fr, 0.25, 0.14, 'square', i * 0.1)); statsRecord(winner);
+}
+function kothStep(dt) {
+  const K = G.koth; if (G.over) return;
+  K.left -= dt; if (K.left <= 0 || !hillOk(K.hill.x, K.hill.y)) { K.hill = hillSpot(K.hill); K.left = KOTH_MOVE; popText(K.hill.x, K.hill.y - 30, 'THE HILL MOVED!', '#8ffff0', true); tone(500, 1000, 0.3, 0.2, 'triangle'); }
+  const on = fighters.filter(f => f.kind !== 'wild' && alive(f) && inHill(f));
+  K.owner = on.length === 1 ? on[0] : null; K.contested = on.length > 1;
+  if (K.owner) { const o = K.owner, was = Math.floor(o.koth || 0); o.koth = (o.koth || 0) + dt; if (Math.floor(o.koth) > was && o === fighters[0]) tone(700 + o.koth * 12, 900 + o.koth * 12, 0.08, 0.08, 'square'); if (o.koth >= KOTH_GOAL) { o.koth = KOTH_GOAL; kothWin(); return; } }
+  if (stage.t >= KOTH_SECS) kothWin();
+}
+const _checkWinM = checkWin;
+checkWin = function () { if (G.koth) return; _checkWinM(); };
+const _drawFunM = drawFun;
+drawFun = function () {
+  _drawFunM(); if (!G.koth || G.demo) return;
+  const K = G.koth, h = K.hill, X = Math.round(h.x), Y = Math.round(h.y), me = fighters[0];
+  const col = K.contested ? (Math.sin(T * 16) > 0 ? '#c880ff' : '#ffffff') : !K.owner ? '#ffffff' : K.owner === me ? '#ffe04a' : '#ff5a6a', pr = 1 + Math.sin(T * 4) * 0.03;
+  g.save(); g.globalAlpha = 0.24 + 0.08 * Math.sin(T * 4); g.fillStyle = col; g.beginPath(); g.ellipse(X, Y, HILL_RX * pr, HILL_RY * pr, 0, 0, TAU); g.fill();
+  g.globalAlpha = 0.95; g.strokeStyle = OUT; g.lineWidth = 4; g.beginPath(); g.ellipse(X, Y, HILL_RX * pr, HILL_RY * pr, 0, 0, TAU); g.stroke(); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, HILL_RX * pr, HILL_RY * pr, 0, 0, TAU); g.stroke();
+  if (K.left < 5 && Math.sin(T * 12) > 0) { g.lineWidth = 1; g.beginPath(); g.ellipse(X, Y, HILL_RX + 5, HILL_RY + 4, 0, 0, TAU); g.stroke(); }
+  g.restore();
+  for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + T * 0.8, rise = (T * 18 + k * 11) % 24; g.globalAlpha = 1 - rise / 24; px(g, Math.round(X + Math.cos(a) * HILL_RX * 0.86), Math.round(Y + Math.sin(a) * HILL_RY * 0.86 - rise), 2, 2, col); g.globalAlpha = 1; }
+  // the flag
+  px(g, X - 2, Y - 30, 4, 31, OUT); px(g, X - 1, Y - 29, 2, 29, '#e8e0c8'); const wv = Math.round(Math.sin(T * 5) * 2); g.fillStyle = OUT; g.beginPath(); g.moveTo(X + 1, Y - 31); g.lineTo(X + 19, Y - 24 + wv); g.lineTo(X + 1, Y - 16); g.fill(); g.fillStyle = col; g.beginPath(); g.moveTo(X + 1, Y - 29); g.lineTo(X + 16, Y - 24 + wv); g.lineTo(X + 1, Y - 18); g.fill();
+};
+// computer fighters go for the hill, and fight whoever is on it
+const _thinkM = thinkZombie;
+thinkZombie = function (f, dt) {
+  _thinkM(f, dt); const K = G.koth; if (!K || G.demo || f.dummy || f.kind === 'wild' || f.stun > 0 || !inside(f.x, f.y)) return;
+  const h = K.hill, dx = h.x - f.x, dy = h.y - f.y, d = Math.hypot(dx, dy), in_ = f.in;
+  let foe = null, fd = 1e9; for (const o of fighters) if (o !== f && alive(o) && o.kind !== 'wild') { const q = Math.hypot(o.x - f.x, o.y - f.y); if (q < fd) { fd = q; foe = o; } }
+  if (fd < 42) return;      // somebody is in reach: fight them
+  const on = (dx / HILL_RX) ** 2 + (dy / HILL_RY) ** 2 < 0.5;
+  if (on) { in_.x = in_.y = 0; if (foe) in_.aim = Math.atan2(foe.y - f.y, foe.x - f.x); return; }
+  const a0 = Math.atan2(dy, dx); f.ai.side = f.ai.side || (Math.random() < 0.5 ? 1 : -1);
+  for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const a = a0 + off * f.ai.side; if (inside(f.x + Math.cos(a) * 20, f.y + Math.sin(a) * 20) && inside(f.x + Math.cos(a) * 10, f.y + Math.sin(a) * 10)) { in_.x = Math.cos(a); in_.y = Math.sin(a); if (!f.atk) in_.aim = a; if (Math.abs(off) > 1.2 && f.hookReady && f.hookCd <= 0 && Math.random() < dt * 1.5) { in_.hook = true; in_.aim = a0; } return; } }
+  in_.x = in_.y = 0;
+};
+function kothHud() {
+  const K = G.koth, W = innerWidth, me = fighters[0];
+  if (!K || G.paused || G.over || G.demo) return;
+  const crowd_ = !touch && 12 + fighters.length * (Math.min(112, W / (fighters.length + 0.6)) + 8) > W / 2 - 150, y = touch ? 52 : crowd_ ? 94 : 52;
+  if (K.contested) write('THE HILL IS CONTESTED!', W / 2, y, '#e0b0ff', 13);
+  else if (K.owner === me) write('YOU HOLD THE HILL!', W / 2, y, '#ffe04a', 15);
+  else if (K.owner) write(K.owner.name + ' HOLDS THE HILL', W / 2, y, '#ff8a8a', 13);
+  else write('THE HILL IS EMPTY', W / 2, y, '#ffffff', 12);
+  if (K.left < 6) write('HILL MOVES IN ' + Math.ceil(K.left), W / 2, y + 17, '#8ffff0', 11);
+  if (touch) kothOrder().slice(0, 3).forEach((f, i) => write((i + 1) + '. ' + (f === me ? 'YOU' : f.name) + '  ' + Math.floor(f.koth || 0), 12, 36 + i * 15, f === me ? '#ffe04a' : '#ffffff', 11, 'left'));
+  // an arrow to the hill when it is off the screen
+  const s = view.s / DPR, X = view.ox / DPR + K.hill.x * s, Y = view.oy / DPR + K.hill.y * s, m = 34, ex = touch ? W * 0.27 : m, ey = touch ? innerHeight * 0.24 : m;      // on phones the arrow stays clear of the buttons
+  if (X < m || X > W - m || Y < m + 30 || Y > innerHeight - m) { const cx = W / 2, cy = innerHeight / 2, dx = X - cx, dy = Y - cy, k = Math.min((W / 2 - ex) / (Math.abs(dx) || 1), (innerHeight / 2 - ey - 16) / (Math.abs(dy) || 1)), ax = cx + dx * k, ay = cy + dy * k + 14, an = Math.atan2(dy, dx); sx.save(); sx.translate(ax, ay); sx.rotate(an); sx.fillStyle = OUT; sx.beginPath(); sx.moveTo(18, 0); sx.lineTo(-10, -13); sx.lineTo(-10, 13); sx.closePath(); sx.fill(); sx.fillStyle = '#ffe04a'; sx.beginPath(); sx.moveTo(13, 0); sx.lineTo(-7, -8); sx.lineTo(-7, 8); sx.closePath(); sx.fill(); sx.restore(); write('HILL', ax - Math.cos(an) * 30, ay - Math.sin(an) * 22, '#ffe04a', 11); }
+}
+const _hudM = hud;
+hud = function () { _hudM(); if (!replay) kothHud(); };
+function kothScreen() {
+  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
+  write('KING OF THE HILL', mid, small ? 22 : 40, '#ffe04a', small ? 22 : 34);
+  const pw = Math.min(480, W - 20), py = small ? 44 : 76, ph = H - py - (small ? 62 : 84); box(mid - pw / 2, py, pw, ph, '#1a2038');
+  // a little picture of the hill
+  const hy = py + ph * 0.36, rx = Math.min(70, pw * 0.16); sx.save(); sx.globalAlpha = 0.3 + 0.1 * Math.sin(T * 4); sx.fillStyle = '#ffe04a'; sx.beginPath(); sx.ellipse(mid, hy + 8, rx, rx * 0.34, 0, 0, TAU); sx.fill(); sx.globalAlpha = 1; sx.strokeStyle = '#ffe04a'; sx.lineWidth = 3; sx.stroke(); sx.restore();
+  faceDraw(G.chr, mid, hy + 8, clamp(ph / 150, 1, 1.9), true);
+  const lines = ['Stand on the glowing hill ALONE to score.', 'If somebody else steps on it, nobody scores.', 'The hill moves every ' + KOTH_MOVE + ' seconds.', 'First to ' + KOTH_GOAL + ' points wins!'], lh = Math.min(26, (ph * 0.5) / 4);
+  lines.forEach((t, i) => write(t, mid, py + ph * 0.5 + lh * (i + 0.5), i === 3 ? '#ffe04a' : '#ffffff', small ? 11 : 15));
+  const by = H - (small ? 48 : 64), bh = small ? 36 : 44, bw = Math.min(170, (W - 32) / 3);
+  button(mid - bw * 1.5 - 8, by, bw, bh, '< BACK', '#3a3f58', () => goScene('title'), 13);
+  button(mid - bw / 2, by, bw, bh, 'FIGHTER', '#3a5a9a', () => { G.charBack = 'koth'; goScene('chars'); }, 13);
+  button(mid + bw / 2 + 8, by, bw, bh, 'START', '#2c9a50', () => startKoth(Math.random() * STAGES.length | 0), 18);
+}
+
+// ================================================================ THE KNOCKOUT CUP: eight fighters, three rounds, one trophy
+const ROUND_NAMES = ['QUARTER-FINALS', 'SEMI-FINALS', 'THE FINAL'], ROUND_ONE = ['QUARTER-FINAL', 'SEMI-FINAL', 'THE FINAL'];
+const newMatch = (a, b) => ({ a, b, w: null, sa: 0, sb: 0, at: 0 });
+function newCup() {
+  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5), used = new Set([G.chr]), ents = [{ name: 'YOU', ci: G.chr, you: true, power: 1 }];
+  while (ents.length < 8) { const ci = randChar(Math.min(7, RankState.peak + 2)); if (used.has(ci)) continue; used.add(ci); ents.push({ name: names[ents.length], ci, main: 'sword', alt: Math.random() < 0.5 ? 'spear' : 'bow', power: 0.7 + Math.random() * 0.6 }); }
+  const order = ents.map((e, i) => i).sort(() => Math.random() - 0.5);
+  G.tour = { ents, rounds: [[0, 1, 2, 3].map(m => newMatch(order[m * 2], order[m * 2 + 1])), [newMatch(null, null), newMatch(null, null)], [newMatch(null, null)]], round: 0, champion: null, outRound: -1, trophySeen: false, counted: false, shownAt: 0, arenas: [0, 1, 2].map(() => Math.random() * STAGES.length | 0) };
+}
+const myMatch = () => { const C = G.tour; if (!C || C.outRound >= 0 || C.champion != null) return null; return C.rounds[C.round].find(m => (m.a === 0 || m.b === 0) && m.w == null) || null; };
+const revealed = m => m.w != null && T >= m.at;
+const cupBusy = () => !!G.tour && G.tour.rounds.some(r => r.some(m => m.w != null && T < m.at));
+function setResult(r, i, w, sa, sb, at) {
+  const C = G.tour, m = C.rounds[r][i]; m.w = w; m.sa = sa; m.sb = sb; m.at = at;
+  if (r < 2) { const n = C.rounds[r + 1][i >> 1]; if (i & 1) n.b = w; else n.a = w; } else C.champion = w;
+  if ((m.a === 0 || m.b === 0) && w !== 0) C.outRound = r;
+}
+function simMatch(r, i, at) {
+  const C = G.tour, m = C.rounds[r][i]; if (m.w != null) return; const A = C.ents[m.a], B = C.ents[m.b], pa = Math.pow(A.power, 2.4), aw = Math.random() < pa / (pa + Math.pow(B.power, 2.4)), h = 1 + (Math.random() * 3 | 0);
+  setResult(r, i, aw ? m.a : m.b, aw ? h : 0, aw ? 0 : h, at);
+}
+// every other match of the round is decided, one after another, and then the next round opens
+function finishRound(delay) {
+  const C = G.tour, r = C.round; let n = 0; for (let i = 0; i < C.rounds[r].length; i++) if (C.rounds[r][i].w == null) simMatch(r, i, T + delay + 0.8 * n++);
+  if (r < 2) C.round = r + 1;
+  if (C.champion != null && !C.counted) { C.counted = true; if (C.champion === 0) { CUP.wins++; try { localStorage.setItem('dd_brawl_cups', String(CUP.wins)); } catch (e) { } } }
+}
+function playCupMatch() {
+  const C = G.tour, m = myMatch(); if (!m) return; const r = C.round, e = C.ents[m.a === 0 ? m.b : m.a];
+  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode };
+  G.zombies = 0; G.hearts = 3; G.teamMode = null; G.ranked = 0; G.botMatch = false; G.ffa = false;
+  startStage(C.arenas[r]);
+  const f = newFighter('player', 1, 0); f.bot = true; applyChar(f, e.ci, e.main, e.alt); f.name = e.name; fighters.push(f);
+  G.teams = 0; G.hl = 3; for (const q of fighters) { q.team = undefined; q.hearts = 3; q.out = false; q.inv = 1.5; }
+  spread(2); scaleAI(); f.pow *= 1 + 0.05 * r; f.spd *= 1 + 0.02 * r;      // later rounds are a bit tougher
+  G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode; G.tourLive = { r };
+  popText(SW / 2, 74, ROUND_ONE[r], '#ffe04a', true);
+}
+function cupRecord() {
+  const C = G.tour, r = G.tourLive.r, i = C.rounds[r].findIndex(m => m.a === 0 || m.b === 0), m = C.rounds[r][i], me = fighters[0], foe = fighters.find(f => f !== me && f.kind !== 'wild'), won = G.over.winner === me;
+  const h = (f, win) => win ? Math.max(1, (f && f.hearts) | 0) : Math.max(0, Math.min(2, (f && f.hearts) | 0));
+  const mine = h(me, won), his = h(foe, !won), foeI = m.a === 0 ? m.b : m.a;
+  setResult(r, i, won ? 0 : foeI, m.a === 0 ? mine : his, m.a === 0 ? his : mine, T + 0.5);
+  clearMatch(); finishRound(1.4); goScene('tour');
+}
+function openCup() { if (!G.tour) newCup(); goScene('tour'); }
+function cupBox(x, y, w, rh, r, i) {
+  const C = G.tour, m = C.rounds[r][i], done = revealed(m), mine = m === myMatch() && !cupBusy();
+  const known = s => { const id = s ? m.b : m.a; if (id == null) return null; if (r > 0 && !revealed(C.rounds[r - 1][i * 2 + s])) return null; return id; };
+  if (mine) { sx.fillStyle = 'rgba(255,224,74,' + (0.5 + 0.4 * Math.sin(T * 6)).toFixed(2) + ')'; sx.fillRect(x - 6, y - 6, w + 12, rh * 2 + 14); }
+  box(x, y, w, rh * 2 + 2, '#232a48');
+  for (let s = 0; s < 2; s++) {
+    const id = known(s), yy = y + s * (rh + 2), win = done && m.w === id, lose = done && m.w !== id;
+    if (win) { sx.fillStyle = '#2c6a3a'; sx.fillRect(x + 2, yy, w - 4, rh); }
+    if (id == null) { write('?', x + w / 2, yy + rh / 2, '#6a7498', 13); continue; }
+    const e = C.ents[id], sc = rh / 36, face = w >= 80;
+    if (face) { sx.save(); sx.beginPath(); sx.rect(x + 2, yy, rh + 2, rh); sx.clip(); faceDraw(e.ci, x + 3 + rh / 2, yy + rh - 1, sc, false); sx.restore(); }
+    const tx = x + (face ? rh + 7 : 6), room = w - (tx - x) - 16; let fs = clamp(Math.round(w / 10), 10, 13), name = e.name; sx.font = 'bold ' + fs + 'px ' + UIFONT; while (fs > 10 && sx.measureText(tr(name)).width > room) { fs--; sx.font = 'bold ' + fs + 'px ' + UIFONT; } while (name.length > 3 && !e.you && sx.measureText(name).width > room) name = name.slice(0, -1);
+    write(name, tx, yy + rh / 2 + 1, lose ? '#7a82a8' : e.you ? '#ffe04a' : '#ffffff', fs, 'left');
+    if (done) write(String(s ? m.sb : m.sa), x + w - 9, yy + rh / 2 + 1, win ? '#9be15d' : '#7a82a8', 13);
+    if (lose) { sx.fillStyle = 'rgba(122,130,168,0.8)'; sx.fillRect(tx, yy + rh / 2, Math.min(room, sx.measureText(name).width), 1); }
+  }
+  if (!done && m.w != null) write('...', x + w / 2, y + rh + 1, '#ffe04a', 16);
+}
+function cupScreen() {
+  if (!G.tour) newCup(); const C = G.tour, W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
+  if (C.champion == null) C.ents[0].ci = G.chr;
+  const champ = C.champion != null && revealed(C.rounds[2][0]), busy = cupBusy(), mine = myMatch();
+  write('THE KNOCKOUT CUP', mid, small ? 15 : 26, '#ffe04a', small ? 19 : 28);
+  if (CUP.wins > 0 && W >= 640) write('CUPS WON: ' + CUP.wins, W - 12, small ? 15 : 26, '#8ffff0', 12, 'right');
+  let line, lc = '#ffffff';
+  if (champ) { line = C.champion === 0 ? 'YOU WON THE CUP!' : C.ents[C.champion].name + ' WINS THE CUP!'; lc = '#ffe04a'; }
+  else if (busy) line = 'The results are coming in...';
+  else if (mine) line = 'YOUR NEXT RIVAL: ' + C.ents[mine.a === 0 ? mine.b : mine.a].name;
+  else { line = 'You were knocked out. See who wins it!'; lc = '#ff8a8a'; }
+  write(line, mid, small ? 34 : 56, lc, small ? 11 : 15);
+  // the chart: quarter-finals on the outside, the final in the middle
+  const top = small ? 56 : 92, bot = H - (small ? 52 : 74), ch = bot - top, gap = clamp(W * 0.014, 6, 22), bw = Math.min(170, (W - 12 - 4 * gap) / 5), rh = clamp(ch / 8.4, 20, 34), tw = bw * 5 + gap * 4, x0 = mid - tw / 2;
+  const colX = k => x0 + k * (bw + gap), yQ = [top + ch * 0.25, top + ch * 0.75], yS = top + ch * 0.5, yF = top + ch * 0.58;
+  const link = (xa, ya, xb, yb, lit) => { const mx = (xa + xb) / 2; sx.strokeStyle = lit ? '#ffe04a' : 'rgba(180,190,230,0.4)'; sx.lineWidth = lit ? 3 : 2; sx.beginPath(); sx.moveTo(xa, ya); sx.lineTo(mx, ya); sx.lineTo(mx, yb); sx.lineTo(xb, yb); sx.stroke(); };
+  for (let k = 0; k < 2; k++) { link(colX(0) + bw, yQ[k], colX(1), yS + (k ? rh / 2 : -rh / 2), revealed(C.rounds[0][k])); link(colX(4), yQ[k], colX(3) + bw, yS + (k ? rh / 2 : -rh / 2), revealed(C.rounds[0][2 + k])); }
+  link(colX(1) + bw, yS, colX(2), yF - rh / 2, revealed(C.rounds[1][0])); link(colX(3), yS, colX(2) + bw, yF + rh / 2, revealed(C.rounds[1][1]));
+  for (let k = 0; k < 2; k++) { cupBox(colX(0), yQ[k] - rh - 1, bw, rh, 0, k); cupBox(colX(4), yQ[k] - rh - 1, bw, rh, 0, 2 + k); }
+  cupBox(colX(1), yS - rh - 1, bw, rh, 1, 0); cupBox(colX(3), yS - rh - 1, bw, rh, 1, 1); cupBox(colX(2), yF - rh - 1, bw, rh, 2, 0);
+  const cs = clamp((yF - rh - top - 16) / 62, 0.45, 1.5); trophyArt(mid, yF - rh - 8, cs);
+  write(ROUND_ONE[2], mid, yF + rh + 14, '#ffcf4a', small ? 10 : 13);
+  if (champ) write('CHAMPION: ' + C.ents[C.champion].name, mid, yF + rh + (small ? 29 : 36), '#ffe04a', small ? 11 : 15);
+  if (W >= 640) { write('QUARTER-FINALS', colX(0) + bw / 2, top - 6, '#c9d0ff', 11); write('QUARTER-FINALS', colX(4) + bw / 2, top - 6, '#c9d0ff', 11); write('SEMI-FINALS', colX(1) + bw / 2, yS - rh - 16, '#c9d0ff', 11); write('SEMI-FINALS', colX(3) + bw / 2, yS - rh - 16, '#c9d0ff', 11); }
+  // buttons
+  const by = H - (small ? 44 : 60), bh = small ? 34 : 44, n = 3, b = Math.min(210, (W - 32) / n), bx = k => mid - (b * n + 16) / 2 + k * (b + 8);
+  button(bx(0), by, b, bh, 'MENU', '#3a3f58', () => goScene('title'), 13);
+  if (champ) { button(bx(1), by, b, bh, 'NEW CUP', '#3a5a9a', () => { newCup(); hits = []; }, 14); button(bx(2), by, b, bh, 'SEE THE TROPHY', '#c8802a', openTrophy, 15); if (!C.trophySeen && T - C.rounds[2][0].at > 2.6) openTrophy(); }
+  else if (!busy && mine) {
+    if (C.round === 0) button(bx(1), by, b, bh, 'FIGHTER', '#3a5a9a', () => { G.charBack = 'tour'; goScene('chars'); }, 13); else button(bx(1), by, b, bh, 'NEW CUP', '#3a5a9a', () => { newCup(); hits = []; }, 13);
+    button(bx(2), by, b, bh, C.round === 2 ? 'PLAY THE FINAL' : 'PLAY ' + ROUND_ONE[C.round], '#2c9a50', playCupMatch, 15);
+  } else if (!busy) { button(bx(1), by, b, bh, 'NEW CUP', '#3a5a9a', () => { newCup(); hits = []; }, 13); button(bx(2), by, b, bh, C.round === 2 ? 'WATCH THE FINAL' : 'WATCH ' + ROUND_NAMES[C.round], '#2c9a50', () => finishRound(0.7), 14); }
+}
+// the golden cup: (cx, base) is the middle of its foot, s = size (about 62 x 62 at 1)
+function trophyArt(cx, base, s) {
+  sx.save(); sx.translate(cx, base); sx.scale(s, s); sx.lineJoin = 'round';
+  const gold = sx.createLinearGradient(-26, 0, 26, 0); gold.addColorStop(0, '#a8661a'); gold.addColorStop(0.28, '#ffd23a'); gold.addColorStop(0.45, '#fff6c0'); gold.addColorStop(0.65, '#ffc02a'); gold.addColorStop(1, '#8a5010');
+  const shape = fn => { sx.beginPath(); fn(); sx.closePath(); sx.strokeStyle = OUT; sx.lineWidth = 5; sx.stroke(); sx.fillStyle = gold; sx.fill(); };
+  for (const d of [-1, 1]) { sx.beginPath(); sx.moveTo(d * 19, -56); sx.bezierCurveTo(d * 40, -58, d * 36, -30, d * 12, -30); sx.strokeStyle = OUT; sx.lineWidth = 9; sx.stroke(); sx.strokeStyle = gold; sx.lineWidth = 4; sx.stroke(); }
+  shape(() => sx.rect(-20, -9, 40, 9)); shape(() => sx.rect(-13, -15, 26, 6)); shape(() => sx.rect(-5, -28, 10, 13));
+  shape(() => { sx.moveTo(-22, -62); sx.lineTo(22, -62); sx.bezierCurveTo(22, -38, 14, -28, 0, -27); sx.bezierCurveTo(-14, -28, -22, -38, -22, -62); });
+  shape(() => sx.rect(-24, -66, 48, 6));
+  sx.fillStyle = '#fff6c0'; sx.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k & 1 ? 4 : 9; sx.lineTo(Math.cos(a) * r, -47 + Math.sin(a) * r); } sx.closePath(); sx.fill(); sx.strokeStyle = '#8a5010'; sx.lineWidth = 1.5; sx.stroke();
+  sx.fillStyle = 'rgba(255,255,255,0.55)'; sx.fillRect(-16, -58, 4, 18);
+  for (let k = 0; k < 3; k++) { const u = (T * 0.7 + k * 0.37) % 1, x = [-18, 14, -4][k], y = [-52, -40, -62][k], r = Math.sin(u * Math.PI) * 6; sx.fillStyle = '#ffffff'; sx.fillRect(x - r, y - 0.7, r * 2, 1.4); sx.fillRect(x - 0.7, y - r, 1.4, r * 2); }
+  sx.restore();
+}
+const TRO = { t0: 0, conf: [], fire: [], played: {}, last: 0 };
+function openTrophy() { if (!G.tour || G.tour.champion == null) return; G.tour.trophySeen = true; TRO.t0 = T; TRO.conf = []; TRO.fire = []; TRO.played = {}; TRO.last = T; goScene('trophy'); }
+function trophyScreen() {
+  const C = G.tour; if (!C || C.champion == null) { goScene('title'); return; }
+  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2, u = T - TRO.t0, dt = clamp(T - TRO.last, 0, 0.1), champ = C.ents[C.champion], won = C.champion === 0; TRO.last = T;
+  sx.fillStyle = '#05060f'; sx.fillRect(0, 0, W, H);
+  const roadY = H - (small ? 58 : 82), roomTop = small ? 62 : H * 0.09 + 54, roomBot = roadY - (small ? 24 : 34), ts = clamp(Math.min((roomBot - roomTop) / 80, W * 0.3 / 66), 1, 3.4), base = roomBot - 11 * ts, cy = base - 33 * ts, up = clamp((u - 1.6) / 1.0, 0, 1), ease = 1 - Math.pow(1 - up, 3), lit = u > 2.6;
+  const gg = sx.createRadialGradient(mid, cy, 8, mid, cy, Math.max(W, H) * 0.65); gg.addColorStop(0, lit ? 'rgba(150,110,30,0.85)' : 'rgba(70,60,130,0.55)'); gg.addColorStop(1, 'rgba(5,6,15,0)'); sx.fillStyle = gg; sx.fillRect(0, 0, W, H);
+  if (lit) { sx.save(); sx.translate(mid, cy); sx.rotate(T * 0.25); sx.fillStyle = 'rgba(255,220,110,0.13)'; const R = Math.max(W, H); for (let k = 0; k < 14; k++) { sx.rotate(TAU / 14); sx.beginPath(); sx.moveTo(0, 0); sx.lineTo(R, -R * 0.07); sx.lineTo(R, R * 0.07); sx.closePath(); sx.fill(); } sx.restore(); }
+  // two spotlights
+  for (const d of [-1, 1]) { sx.save(); sx.translate(mid + d * W * 0.36, -10); sx.rotate(d * (0.62 + Math.sin(T * 1.3 + d) * 0.1)); const lg = sx.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, 'rgba(255,255,220,0.3)'); lg.addColorStop(1, 'rgba(255,255,220,0)'); sx.fillStyle = lg; sx.beginPath(); sx.moveTo(-8, 0); sx.lineTo(8, 0); sx.lineTo(90, H * 1.1); sx.lineTo(-90, H * 1.1); sx.fill(); sx.restore(); }
+  // drumroll, then the fanfare
+  if (u < 1.6) { if (!TRO.played.d || T - TRO.played.d > 0.07) { TRO.played.d = T; _o.tone(80 + Math.random() * 40, 55, 0.07, 0.2, 'square'); } write('AND THE CHAMPION IS...', mid, H * 0.16, 'rgba(255,255,255,' + (0.65 + 0.35 * Math.sin(u * 14)).toFixed(2) + ')', Math.min(32, W / 20)); }
+  if (lit && !TRO.played.f) { TRO.played.f = 1; [392, 392, 392, 523, 659, 784, 1047].forEach((fr, i) => { const d = [0, 0.14, 0.28, 0.42, 0.62, 0.82, 1.02][i], len = i === 6 ? 1.1 : 0.2; _o.tone(fr, fr, len, 0.2, 'square', d); _o.tone(fr / 2, fr / 2, len, 0.14, 'triangle', d); }); _o.tone(150, 50, 0.8, 0.35, 'sine'); }
+  const rise = (1 - ease) * H * 0.7;
+  if (up > 0) {
+    sx.fillStyle = OUT; sx.fillRect(mid - 36 * ts - 3, base - 3, 72 * ts + 6, 11 * ts + 6); sx.fillStyle = '#4a2a6a'; sx.fillRect(mid - 36 * ts, base, 72 * ts, 11 * ts); sx.fillStyle = '#ffcf4a'; sx.fillRect(mid - 36 * ts, base, 72 * ts, 3);
+    trophyArt(mid, base + rise, ts);
+  }
+  if (lit) {
+    const sc = ts * 0.9, hop = Math.abs(Math.sin(T * 6)) * 12, fx_ = mid - 36 * ts - 15 * sc, fx2 = mid + 36 * ts + 15 * sc;
+    faceDraw(champ.ci, fx_, base + 11 * ts - hop, sc, true);
+    { const w2 = 6 * sc, ky = base + 11 * ts - hop - 30 * sc; sx.fillStyle = OUT; sx.fillRect(fx_ - w2 - 2, ky - 2, w2 * 2 + 4, w2 * 0.7 + 4); sx.fillStyle = '#ffcf4a'; sx.fillRect(fx_ - w2, ky, w2 * 2, w2 * 0.7); for (let q = -1; q <= 1; q++) sx.fillRect(fx_ + q * w2 * 0.7 - 2, ky - w2 * 0.55, 4, w2 * 0.6); }
+    if (!won) { faceDraw(C.ents[0].ci, fx2, base + 11 * ts, sc * 0.75, false); write('YOU', fx2, base + 11 * ts + 9, '#ffffff', 11); }
+    const sz = Math.min(small ? 30 : 46, W / 15) * (1 + Math.sin(T * 5) * 0.03);
+    write(won ? 'YOU WON THE CUP!' : champ.name + ' WINS THE CUP!', mid, small ? 26 : H * 0.09, '#ffe04a', sz);
+    write('CHAMPION: ' + champ.name, mid, small ? 49 : H * 0.09 + 36, '#ffffff', small ? 12 : 17);
+    if (Math.random() < dt * 40) TRO.conf.push({ x: Math.random() * W, y: -10, vx: (Math.random() - 0.5) * 90, vy: 70 + Math.random() * 110, c: ['#ffcf4a', '#ff5a6a', '#5ab0ff', '#8fd45a', '#ffffff'][Math.random() * 5 | 0], life: 7 });
+    if (Math.random() < dt * 1.6) { const x = W * (0.1 + 0.8 * Math.random()), y = H * (0.12 + 0.35 * Math.random()), col = ['#ffcf4a', '#ff5a6a', '#5ab0ff', '#8fd45a', '#c880ff'][Math.random() * 5 | 0]; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, v = 60 + Math.random() * 70; TRO.fire.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c: col, life: 0.9 }); } _o.tone(900, 200, 0.18, 0.07, 'triangle'); }
+  }
+  for (const [list, grav] of [[TRO.conf, 8], [TRO.fire, 90]]) { for (let i = list.length - 1; i >= 0; i--) { const p = list[i]; p.life -= dt; if (p.life <= 0 || p.y > H + 20) { list.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += grav * dt; sx.globalAlpha = Math.min(1, p.life * 2); sx.fillStyle = p.c; sx.fillRect(p.x, p.y, grav < 20 ? 6 : 3, grav < 20 ? 4 : 3); sx.globalAlpha = 1; } if (list.length > 380) list.splice(0, list.length - 380); }
+  if (u > 2.6 && u < 3.1) { sx.fillStyle = 'rgba(255,255,255,' + (0.8 * (1 - (u - 2.6) / 0.5)).toFixed(3) + ')'; sx.fillRect(0, 0, W, H); }
+  if (u > 3.6) {
+    // the champion's road to the cup
+    const road = C.rounds.map((r, k) => { const m = r.find(q => q.a === C.champion || q.b === C.champion); if (!m) return ''; const first = m.a === C.champion, foe = C.ents[first ? m.b : m.a]; return (first ? m.sa : m.sb) + '-' + (first ? m.sb : m.sa) + ' ' + foe.name; });
+    const ry = roadY; write('ROAD TO THE CUP', mid, ry - (small ? 13 : 18), '#8ffff0', small ? 10 : 13); write('\u202A' + road.join('     ') + '\u202C', mid, ry, '#ffffff', small ? 10 : 14);
+  }
+  if (u > 3.8) {
+    const by = H - (small ? 42 : 58), bh = small ? 34 : 42, b = Math.min(190, (W - 32) / 3);
+    button(mid - b * 1.5 - 8, by, b, bh, 'MENU', '#3a3f58', () => goScene('title'), 13);
+    button(mid - b / 2, by, b, bh, 'SEE BRACKET', '#3a5a9a', () => goScene('tour'), 13);
+    button(mid + b / 2 + 8, by, b, bh, 'NEW CUP', '#2c9a50', () => { newCup(); goScene('tour'); }, 14);
+  }
+}
+
+// ================================================================ THE RANKED ROAD: where you are, what is next, what it unlocks
+const ROAD = { t0: 0, from: 'title' };
+function openRank(from) { ROAD.t0 = T; ROAD.from = from || 'title'; goScene('rank'); }
+function barDraw(x, y, w, h, u, col) {
+  sx.fillStyle = OUT; sx.fillRect(x - 3, y - 3, w + 6, h + 6); sx.fillStyle = '#10142a'; sx.fillRect(x, y, w, h); const fw = Math.round(w * clamp(u, 0, 1));
+  sx.fillStyle = col; sx.fillRect(x, y, fw, h); sx.fillStyle = 'rgba(255,255,255,0.35)'; sx.fillRect(x, y, fw, Math.max(2, h * 0.3));
+  if (fw > 8) { const gx = x + ((T * 60) % (fw + 30)) - 20; sx.save(); sx.beginPath(); sx.rect(x, y, fw, h); sx.clip(); sx.fillStyle = 'rgba(255,255,255,0.35)'; sx.beginPath(); sx.moveTo(gx, y + h); sx.lineTo(gx + 8, y); sx.lineTo(gx + 16, y); sx.lineTo(gx + 8, y + h); sx.fill(); sx.restore(); }
+}
+const rankPart = pts => { const r = rankOf(pts), nxt = RANK_AT[r + 1]; return { r, nxt, u: nxt ? (pts - RANK_AT[r]) / (nxt - RANK_AT[r]) : 1 }; };
+function rankScreen() {
+  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
+  const k = clamp((T - ROAD.t0) / 1.2, 0, 1), shown = Math.round(RankState.pts * (1 - Math.pow(1 - k, 3))), P = rankPart(shown), R = rankPart(RankState.pts);
+  write('RANKED ROAD', mid, small ? 15 : 28, '#ffe04a', small ? 19 : 28);
+  const pw = Math.min(640, W - 16), x = mid - pw / 2, y = small ? 30 : 54, ph = small ? 62 : 92; box(x, y, pw, ph, '#1a2038');
+  write(RANKS[P.r], x + 14, y + (small ? 16 : 24), RANK_COL[P.r], small ? 18 : 28, 'left');
+  write(shown + (P.nxt ? ' / ' + P.nxt : '') + ' pts', x + pw - 14, y + (small ? 16 : 24), '#ffffff', small ? 13 : 18, 'right');
+  barDraw(x + 14, y + (small ? 30 : 46), pw - 28, small ? 12 : 18, P.u, RANK_COL[P.r]);
+  if (R.nxt) { write('NEXT RANK: ' + RANKS[R.r + 1], x + 14, y + ph - (small ? 9 : 14), RANK_COL[R.r + 1], small ? 10 : 13, 'left'); write((R.nxt - RankState.pts) + ' points to go', x + pw - 14, y + ph - (small ? 9 : 14), '#c9d0ff', small ? 10 : 13, 'right'); }
+  else write('TOP RANK REACHED!', mid, y + ph - (small ? 9 : 14), '#ffe04a', small ? 11 : 14);
+  // the road with all eight ranks
+  const ly = y + ph + (small ? 24 : 40), x1 = mid - pw / 2 + pw / 16, step = pw / 8, nr = Math.min(small ? 10 : 15, step * 0.22);
+  sx.fillStyle = OUT; sx.fillRect(x1 - 2, ly - 5, step * 7 + 4, 10); sx.fillStyle = '#3a4468'; sx.fillRect(x1, ly - 3, step * 7, 6);
+  { const done = R.nxt ? R.r + R.u : 7; sx.fillStyle = '#ffe04a'; sx.fillRect(x1, ly - 3, step * Math.min(7, done) * k, 6); }
+  for (let r = 0; r < 8; r++) {
+    const cx = x1 + r * step, got = r <= R.r, here = r === R.r, open = r <= RankState.peak, rad = nr * (here ? 1.25 + Math.sin(T * 5) * 0.1 : 1);
+    sx.beginPath(); sx.arc(cx, ly, rad + 3, 0, TAU); sx.fillStyle = here ? '#ffffff' : OUT; sx.fill(); sx.beginPath(); sx.arc(cx, ly, rad, 0, TAU); sx.fillStyle = got ? RANK_COL[r] : '#2a2e44'; sx.fill();
+    write(open ? String(r + 1) : 'x', cx, ly + 1, got ? '#ffffff' : '#8a94b8', small ? 10 : 13);
+    const fs = clamp(step / 8.4, 8, 12); sx.font = 'bold ' + Math.max(10, fs) + 'px ' + UIFONT; let nm = RANKS[r]; if (sx.measureText(tr(nm)).width > step - 3) nm = nm.slice(0, 4);
+    write(nm, cx, ly + nr + (small ? 11 : 15), got ? RANK_COL[r] : '#8a94b8', fs); write(String(RANK_AT[r]), cx, ly + nr + (small ? 23 : 31), '#9aa4d8', fs);
+  }
+  // what the next rank unlocks
+  const uy = ly + nr + (small ? 33 : 48), bot = H - (small ? 46 : 64), uh = bot - uy - (small ? 20 : 34), nx = Math.min(7, R.r + 1), top = R.nxt == null;
+  if (uh > 34) {
+    box(x, uy, pw, uh, '#232a48'); write(top ? 'ALL FIGHTERS UNLOCKED' : 'UNLOCKS 26 NEW FIGHTERS', mid, uy + 11, '#8fd45a', small ? 10 : 13);
+    const n = Math.min(10, Math.floor(pw / 54)), sc = clamp((uh - 24) / 40, 0.6, 1.8); for (let i = 0; i < n; i++) { const cx = x + (i + 0.5) * pw / n, ci = charAt(nx, i * 2 + 1); faceDraw(ci, cx, uy + uh - 5, Math.min(sc, pw / n / 34), false); }
+  }
+  { const ry = bot - (small ? 9 : 16), fs = small ? 10 : 13; write('WINS ' + RankState.wins, x + pw * 0.09, ry, '#9be15d', fs); write('LOSSES ' + RankState.losses, x + pw * 0.27, ry, '#ff9a8a', fs); write('1v1 +25 / -18    2v2 +28 / -20    3v3 +31 / -22', x + pw * 0.68, ry, '#c9d0ff', fs); }
+  const by = H - (small ? 40 : 54), bh = small ? 32 : 42, b = Math.min(200, (W - 24) / 2);
+  button(mid - b - 5, by, b, bh, '< BACK', '#3a3f58', () => goScene(ROAD.from), 13);
+  button(mid + 5, by, b, bh, 'PLAY RANKED', '#c8802a', () => { BN.err = ''; goScene('online'); }, 14);
+}
+// after a ranked match: the bar fills (or drains) right on the podium
+function rankResult(x, y, w, O) {
+  const rk = O.rk, u = clamp((O.t - 2.4) / 2.2, 0, 1), e = 1 - Math.pow(1 - u, 3), end = RankState.pts, from = rk.pending ? end : Math.max(0, end - rk.delta), pts = Math.round(lerp(from, end, e)), P = rankPart(pts);
+  if (O.snd && !O.snd.rk && O.t > 2.4) { O.snd.rk = 1; _o.tone(rk.delta >= 0 ? 400 : 500, rk.delta >= 0 ? 900 : 200, 0.5, 0.14, 'triangle'); }
+  box(x, y, w, 40, '#232a48'); write(RANKS[P.r], x + 7, y + 11, RANK_COL[P.r], 12, 'left');
+  write((rk.delta >= 0 ? '+' : '') + rk.delta + ' pts', x + w / 2 + 14, y + 11, rk.delta >= 0 ? '#9be15d' : '#ff7a6a', 12);
+  write(pts + (P.nxt ? ' / ' + P.nxt : ''), x + w - 7, y + 11, '#c9d0ff', 10, 'right'); barDraw(x + 8, y + 24, w - 16, 9, P.u, RANK_COL[P.r]);
+  if (u >= 1 && (rk.up || rk.down)) { if (rk.up && O.snd && !O.snd.up) { O.snd.up = 1; [523, 784, 1047].forEach((fr, i) => _o.tone(fr, fr, 0.2, 0.18, 'square', i * 0.09)); } write(rk.up ? 'RANK UP!' : 'RANK DOWN', x + w / 2, y - 10, rk.up ? '#ffe04a' : '#ff7a6a', rk.up ? 16 + Math.sin(T * 8) * 2 : 13); }
+}
+
+// ---------------------------------------------------------------- the game moves: hill points, cup results
+const _updateM = update;
+update = function (dt) {
+  if (BN.role) { G.koth = null; G.tourLive = null; }
+  _updateM(dt);
+  if (G.scene !== 'play' || G.demo || G.paused || replay) return;
+  if (G.koth) kothStep(dt);
+  if (G.tourLive && G.over && G.over.t > 2.6) cupRecord();
+};
+const _titleM = titleScreen;
+titleScreen = function () {
+  if (G.koth || G.tourLive) clearMatch(); G.charBack = null;
+  _titleM();
+  const W = innerWidth, H = innerHeight, bw = Math.min(200, (W - 30) / 2), y = H - 132;
+  button(W / 2 - bw - 5, y, bw, 32, 'KING OF THE HILL', '#a86a1a', () => goScene('koth'), 13);
+  button(W / 2 + 5, y, bw, 32, G.tour && G.tour.champion == null && G.tour.rounds[0].some(m => m.w != null) ? 'CONTINUE CUP' : 'TOURNAMENT', '#7a3ac8', openCup, 13);
+  if (!CGB) hits.push({ x: 10, y: 10, w: Math.min(190, W * 0.22), h: 34, fn: () => openRank('title') });
+};
+addEventListener('keydown', e => {
+  if (e.repeat || ASK.open || CONF.open) return; const c = canonKey(e.code); if (c !== 'Escape') return;
+  if (G.scene === 'koth' || G.scene === 'tour' || G.scene === 'trophy') goScene('title'); else if (G.scene === 'rank') goScene(ROAD.from);
+});
+window.BRM = { KOTH_GOAL, KOTH_SECS, CUP, startKoth, kothStep, inHill, hillOk, walkable, newCup, myMatch, playCupMatch, finishRound, openCup, openTrophy, openRank, rankResult, goScene, revealed, cupBusy, clearMatch, TRO, T: () => T };
+
+// words for the rank road, king of the hill and the knockout cup: [en, zh, hi, es, fr, ar, bn, pt, ru, ur, id, de]
+TR_ROWS.push(
+  ['KING OF THE HILL', '山丘之王', 'पहाड़ी का राजा', 'REY DE LA COLINA', 'ROI DE LA COLLINE', 'ملك التل', 'পাহাড়ের রাজা', 'REI DA COLINA', 'ЦАРЬ ГОРЫ', 'پہاڑی کا بادشاہ', 'RAJA BUKIT', 'KÖNIG DES HÜGELS'],
+  ['TOURNAMENT', '锦标赛', 'टूर्नामेंट', 'TORNEO', 'TOURNOI', 'البطولة', 'টুর্নামেন্ট', 'TORNEIO', 'ТУРНИР', 'ٹورنامنٹ', 'TURNAMEN', 'TURNIER'],
+  ['CONTINUE CUP', '继续杯赛', 'कप जारी रखें', 'SEGUIR LA COPA', 'REPRENDRE LA COUPE', 'تابع الكأس', 'কাপ চালিয়ে যান', 'CONTINUAR A COPA', 'ПРОДОЛЖИТЬ КУБОК', 'کپ جاری رکھیں', 'LANJUTKAN PIALA', 'POKAL FORTSETZEN'],
+  ['RANKED ROAD', '排位之路', 'रैंक का सफ़र', 'CAMINO DE RANGOS', 'ROUTE DES RANGS', 'طريق الرتب', 'র‍্যাঙ্কের পথ', 'CAMINHO DOS RANKS', 'ПУТЬ РАНГОВ', 'رینک کا سفر', 'JALAN PERINGKAT', 'DER RANGWEG'],
+  ['BACK TO BRACKET', '返回对阵图', 'चार्ट पर वापस', 'VOLVER AL CUADRO', 'RETOUR AU TABLEAU', 'العودة إلى الجدول', 'চার্টে ফিরুন', 'VOLTAR À CHAVE', 'НАЗАД К СЕТКЕ', 'چارٹ پر واپس', 'KEMBALI KE BAGAN', 'ZURÜCK ZUM TURNIERBAUM'],
+  ['NEW ARENA', '换个场地', 'नया मैदान', 'NUEVA ARENA', 'NOUVELLE ARÈNE', 'ساحة جديدة', 'নতুন মাঠ', 'NOVA ARENA', 'НОВАЯ АРЕНА', 'نیا میدان', 'ARENA BARU', 'NEUE ARENA'],
+  ['# PTS', '# 分', '# अंक', '# PTS', '# PTS', '# نقطة', '# পয়েন্ট', '# PTS', '# ОЧК.', '# پوائنٹ', '# POIN', '# PKT'],
+  ['PTS #/#', '积分 #/#', 'अंक #/#', 'PTS #/#', 'PTS #/#', 'النقاط #/#', 'পয়েন্ট #/#', 'PTS #/#', 'ОЧКИ #/#', 'پوائنٹ #/#', 'POIN #/#', 'PKT #/#'],
+  ['+# pts', '+# 分', '+# अंक', '+# pts', '+# pts', '+# نقطة', '+# পয়েন্ট', '+# pts', '+# очк.', '+# پوائنٹ', '+# poin', '+# Pkt'],
+  ['KING OF THE HILL - FIRST TO #', '山丘之王 - 先得 # 分', 'पहाड़ी का राजा - पहले # अंक', 'REY DE LA COLINA - A # PUNTOS', 'ROI DE LA COLLINE - 1ER À #', 'ملك التل - أول من يبلغ #', 'পাহাড়ের রাজা - আগে # পয়েন্ট', 'REI DA COLINA - ATÉ # PONTOS', 'ЦАРЬ ГОРЫ - ДО # ОЧКОВ', 'پہاڑی کا بادشاہ - پہلے # پوائنٹ', 'RAJA BUKIT - SAMPAI #', 'KÖNIG DES HÜGELS - BIS #'],
+  ['THE HILL IS CONTESTED!', '山丘争夺中！', 'पहाड़ी पर टक्कर!', '¡LA COLINA ESTÁ EN DISPUTA!', 'LA COLLINE EST DISPUTÉE !', 'التل متنازع عليه!', 'পাহাড় নিয়ে লড়াই!', 'A COLINA ESTÁ EM DISPUTA!', 'БОРЬБА ЗА ГОРУ!', 'پہاڑی پر مقابلہ!', 'BUKIT DIPEREBUTKAN!', 'DER HÜGEL IST UMKÄMPFT!'],
+  ['YOU HOLD THE HILL!', '你占领了山丘！', 'पहाड़ी आपकी है!', '¡LA COLINA ES TUYA!', 'TU TIENS LA COLLINE !', 'التل لك!', 'পাহাড় আপনার দখলে!', 'A COLINA É SUA!', 'ГОРА ВАША!', 'پہاڑی آپ کے قبضے میں!', 'BUKIT MILIKMU!', 'DU HÄLTST DEN HÜGEL!'],
+  [' HOLDS THE HILL', ' 占领了山丘', ' के कब्ज़े में पहाड़ी', ' TIENE LA COLINA', ' TIENT LA COLLINE', ' يسيطر على التل', ' পাহাড় দখল করেছে', ' DOMINA A COLINA', ' ДЕРЖИТ ГОРУ', ' کا پہاڑی پر قبضہ', ' MENGUASAI BUKIT', ' HÄLT DEN HÜGEL'],
+  ['THE HILL IS EMPTY', '山丘无人占领', 'पहाड़ी खाली है', 'LA COLINA ESTÁ VACÍA', 'LA COLLINE EST VIDE', 'التل فارغ', 'পাহাড় ফাঁকা', 'A COLINA ESTÁ VAZIA', 'НА ГОРЕ НИКОГО', 'پہاڑی خالی ہے', 'BUKIT KOSONG', 'DER HÜGEL IST LEER'],
+  ['HILL MOVES IN #', '# 秒后山丘移动', 'पहाड़ी # में हटेगी', 'LA COLINA SE MUEVE EN #', 'LA COLLINE BOUGE DANS #', 'ينتقل التل بعد #', '# সেকেন্ডে পাহাড় সরবে', 'A COLINA MUDA EM #', 'ГОРА УЙДЁТ ЧЕРЕЗ #', 'پہاڑی # میں ہٹے گی', 'BUKIT PINDAH DALAM #', 'HÜGEL WANDERT IN #'],
+  ['THE HILL MOVED!', '山丘移动了！', 'पहाड़ी हट गई!', '¡LA COLINA SE MOVIÓ!', 'LA COLLINE A BOUGÉ !', 'انتقل التل!', 'পাহাড় সরে গেছে!', 'A COLINA MUDOU!', 'ГОРА ПЕРЕМЕСТИЛАСЬ!', 'پہاڑی ہٹ گئی!', 'BUKIT PINDAH!', 'DER HÜGEL IST GEWANDERT!'],
+  ['HILL', '山丘', 'पहाड़ी', 'COLINA', 'COLLINE', 'التل', 'পাহাড়', 'COLINA', 'ГОРА', 'پہاڑی', 'BUKIT', 'HÜGEL'],
+  ['Stand on the glowing hill ALONE to score.', '独自站在发光的山丘上得分。', 'चमकती पहाड़ी पर अकेले खड़े होकर अंक पाओ।', 'Quédate SOLO en la colina brillante para puntuar.', 'Reste SEUL sur la colline lumineuse pour marquer.', 'قف وحدك على التل المتوهج لتسجل.', 'উজ্জ্বল পাহাড়ে একা দাঁড়িয়ে পয়েন্ট পান।', 'Fique SOZINHO na colina brilhante para pontuar.', 'Стойте на светящейся горе ОДНИ, чтобы набирать очки.', 'چمکتی پہاڑی پر اکیلے کھڑے ہو کر پوائنٹ لیں۔', 'Berdiri SENDIRI di bukit bercahaya untuk dapat poin.', 'Steh ALLEIN auf dem leuchtenden Hügel, um zu punkten.'],
+  ['If somebody else steps on it, nobody scores.', '别人踩上来时，谁都不得分。', 'कोई और आ जाए तो किसी को अंक नहीं।', 'Si alguien más la pisa, nadie puntúa.', 'Si quelqu’un d’autre y monte, personne ne marque.', 'إذا صعد غيرك، لا أحد يسجل.', 'অন্য কেউ উঠলে কেউ পয়েন্ট পায় না।', 'Se outro pisar nela, ninguém pontua.', 'Если зайдёт кто-то ещё, очки не получает никто.', 'کوئی اور آ جائے تو کسی کو پوائنٹ نہیں۔', 'Kalau ada yang lain masuk, tak ada yang dapat poin.', 'Steht noch jemand darauf, punktet keiner.'],
+  ['The hill moves every # seconds.', '山丘每 # 秒移动一次。', 'पहाड़ी हर # सेकंड में हटती है।', 'La colina se mueve cada # segundos.', 'La colline bouge toutes les # secondes.', 'ينتقل التل كل # ثانية.', 'পাহাড় প্রতি # সেকেন্ডে সরে।', 'A colina muda a cada # segundos.', 'Гора перемещается каждые # секунд.', 'پہاڑی ہر # سیکنڈ بعد ہٹتی ہے۔', 'Bukit pindah setiap # detik.', 'Der Hügel wandert alle # Sekunden.'],
+  ['First to # points wins!', '先得 # 分者胜！', 'पहले # अंक वाला जीतता है!', '¡Gana el primero en llegar a # puntos!', 'Le premier à # points gagne !', 'أول من يبلغ # نقطة يفوز!', 'আগে # পয়েন্ট পেলে জয়!', 'O primeiro a # pontos vence!', 'Первый, кто наберёт # очков, побеждает!', 'پہلے # پوائنٹ والا جیتے گا!', 'Yang pertama dapat # poin menang!', 'Wer zuerst # Punkte hat, gewinnt!'],
+  ['THE KNOCKOUT CUP', '淘汰杯', 'नॉकआउट कप', 'LA COPA ELIMINATORIA', 'LA COUPE À ÉLIMINATION', 'كأس خروج المغلوب', 'নকআউট কাপ', 'A COPA MATA-MATA', 'КУБОК НА ВЫЛЕТ', 'ناک آؤٹ کپ', 'PIALA SISTEM GUGUR', 'DER K.-O.-POKAL'],
+  ['QUARTER-FINALS', '四分之一决赛', 'क्वार्टर फ़ाइनल', 'CUARTOS DE FINAL', 'QUARTS DE FINALE', 'ربع النهائي', 'কোয়ার্টার ফাইনাল', 'QUARTAS DE FINAL', 'ЧЕТВЕРТЬФИНАЛЫ', 'کوارٹر فائنل', 'PEREMPAT FINAL', 'VIERTELFINALE'],
+  ['SEMI-FINALS', '半决赛', 'सेमी फ़ाइनल', 'SEMIFINALES', 'DEMI-FINALES', 'نصف النهائي', 'সেমিফাইনাল', 'SEMIFINAIS', 'ПОЛУФИНАЛЫ', 'سیمی فائنل', 'SEMIFINAL', 'HALBFINALE'],
+  ['QUARTER-FINAL', '四分之一决赛', 'क्वार्टर फ़ाइनल', 'CUARTO DE FINAL', 'QUART DE FINALE', 'ربع النهائي', 'কোয়ার্টার ফাইনাল', 'QUARTA DE FINAL', 'ЧЕТВЕРТЬФИНАЛ', 'کوارٹر فائنل', 'PEREMPAT FINAL', 'VIERTELFINAL'],
+  ['SEMI-FINAL', '半决赛', 'सेमी फ़ाइनल', 'SEMIFINAL', 'DEMI-FINALE', 'نصف النهائي', 'সেমিফাইনাল', 'SEMIFINAL', 'ПОЛУФИНАЛ', 'سیمی فائنل', 'SEMIFINAL', 'HALBFINAL'],
+  ['THE FINAL', '决赛', 'फ़ाइनल', 'LA FINAL', 'LA FINALE', 'النهائي', 'ফাইনাল', 'A FINAL', 'ФИНАЛ', 'فائنل', 'FINAL', 'DAS FINALE'],
+  ['YOU WON THE CUP!', '你赢得了奖杯！', 'आपने कप जीत लिया!', '¡GANASTE LA COPA!', 'TU AS GAGNÉ LA COUPE !', 'فزت بالكأس!', 'আপনি কাপ জিতেছেন!', 'VOCÊ GANHOU A COPA!', 'КУБОК ВАШ!', 'آپ نے کپ جیت لیا!', 'KAMU JUARA PIALA!', 'DU HAST DEN POKAL!'],
+  [' WINS THE CUP!', ' 赢得了奖杯！', ' ने कप जीता!', ' GANA LA COPA!', ' REMPORTE LA COUPE !', ' يفوز بالكأس!', ' কাপ জিতল!', ' GANHA A COPA!', ' ЗАБИРАЕТ КУБОК!', ' نے کپ جیت لیا!', ' JUARA PIALA!', ' HOLT DEN POKAL!'],
+  ['CHAMPION', '冠军', 'चैंपियन', 'CAMPEÓN', 'CHAMPION', 'البطل', 'চ্যাম্পিয়ন', 'CAMPEÃO', 'ЧЕМПИОН', 'چیمپئن', 'JUARA', 'CHAMPION'],
+  ['The results are coming in...', '结果即将揭晓……', 'नतीजे आ रहे हैं...', 'Llegan los resultados...', 'Les résultats arrivent...', 'النتائج تصل...', 'ফলাফল আসছে...', 'Os resultados estão chegando...', 'Приходят результаты...', 'نتائج آ رہے ہیں...', 'Hasil sedang masuk...', 'Die Ergebnisse kommen...'],
+  ['YOUR NEXT RIVAL', '你的下一个对手', 'आपका अगला प्रतिद्वंद्वी', 'TU PRÓXIMO RIVAL', 'TON PROCHAIN RIVAL', 'خصمك التالي', 'আপনার পরের প্রতিপক্ষ', 'SEU PRÓXIMO RIVAL', 'СЛЕДУЮЩИЙ СОПЕРНИК', 'آپ کا اگلا حریف', 'LAWAN BERIKUTNYA', 'DEIN NÄCHSTER GEGNER'],
+  ['You were knocked out. See who wins it!', '你被淘汰了。看看谁能夺冠！', 'आप बाहर हो गए। देखें कौन जीतता है!', 'Quedaste eliminado. ¡Mira quién gana!', 'Tu es éliminé. Vois qui gagne !', 'خرجت من البطولة. شاهد من يفوز!', 'আপনি বাদ পড়েছেন। দেখুন কে জেতে!', 'Você foi eliminado. Veja quem vence!', 'Вы выбыли. Посмотрите, кто победит!', 'آپ باہر ہو گئے۔ دیکھیں کون جیتتا ہے!', 'Kamu tersingkir. Lihat siapa juaranya!', 'Du bist raus. Sieh, wer gewinnt!'],
+  ['CUPS WON: #', '已夺奖杯：#', 'जीते कप: #', 'COPAS GANADAS: #', 'COUPES GAGNÉES : #', 'الكؤوس: #', 'জেতা কাপ: #', 'COPAS GANHAS: #', 'КУБКОВ: #', 'جیتے کپ: #', 'PIALA DIMENANGKAN: #', 'POKALE: #'],
+  ['NEW CUP', '新杯赛', 'नया कप', 'NUEVA COPA', 'NOUVELLE COUPE', 'كأس جديدة', 'নতুন কাপ', 'NOVA COPA', 'НОВЫЙ КУБОК', 'نیا کپ', 'PIALA BARU', 'NEUER POKAL'],
+  ['SEE THE TROPHY', '查看奖杯', 'ट्रॉफी देखें', 'VER EL TROFEO', 'VOIR LE TROPHÉE', 'شاهد الكأس', 'ট্রফি দেখুন', 'VER O TROFÉU', 'СМОТРЕТЬ КУБОК', 'ٹرافی دیکھیں', 'LIHAT TROFI', 'POKAL ANSEHEN'],
+  ['SEE BRACKET', '查看对阵图', 'चार्ट देखें', 'VER EL CUADRO', 'VOIR LE TABLEAU', 'شاهد الجدول', 'চার্ট দেখুন', 'VER A CHAVE', 'СЕТКА ТУРНИРА', 'چارٹ دیکھیں', 'LIHAT BAGAN', 'TURNIERBAUM'],
+  ['PLAY QUARTER-FINAL', '打四分之一决赛', 'क्वार्टर फ़ाइनल खेलें', 'JUGAR CUARTOS', 'JOUER LE QUART', 'العب ربع النهائي', 'কোয়ার্টার ফাইনাল খেলুন', 'JOGAR AS QUARTAS', 'ИГРАТЬ 1/4', 'کوارٹر فائنل کھیلیں', 'MAIN PEREMPAT FINAL', 'VIERTELFINALE SPIELEN'],
+  ['PLAY SEMI-FINAL', '打半决赛', 'सेमी फ़ाइनल खेलें', 'JUGAR SEMIFINAL', 'JOUER LA DEMIE', 'العب نصف النهائي', 'সেমিফাইনাল খেলুন', 'JOGAR A SEMI', 'ИГРАТЬ 1/2', 'سیمی فائنل کھیلیں', 'MAIN SEMIFINAL', 'HALBFINALE SPIELEN'],
+  ['PLAY THE FINAL', '打决赛', 'फ़ाइनल खेलें', 'JUGAR LA FINAL', 'JOUER LA FINALE', 'العب النهائي', 'ফাইনাল খেলুন', 'JOGAR A FINAL', 'ИГРАТЬ ФИНАЛ', 'فائنل کھیلیں', 'MAIN FINAL', 'FINALE SPIELEN'],
+  ['WATCH SEMI-FINALS', '观看半决赛', 'सेमी फ़ाइनल देखें', 'VER SEMIFINALES', 'VOIR LES DEMIES', 'شاهد نصف النهائي', 'সেমিফাইনাল দেখুন', 'VER AS SEMIS', 'СМОТРЕТЬ 1/2', 'سیمی فائنل دیکھیں', 'TONTON SEMIFINAL', 'HALBFINALE ANSEHEN'],
+  ['WATCH THE FINAL', '观看决赛', 'फ़ाइनल देखें', 'VER LA FINAL', 'VOIR LA FINALE', 'شاهد النهائي', 'ফাইনাল দেখুন', 'VER A FINAL', 'СМОТРЕТЬ ФИНАЛ', 'فائنل دیکھیں', 'TONTON FINAL', 'FINALE ANSEHEN'],
+  ['AND THE CHAMPION IS...', '冠军是……', 'और चैंपियन है...', 'Y EL CAMPEÓN ES...', 'ET LE CHAMPION EST...', 'والبطل هو...', 'আর চ্যাম্পিয়ন হলো...', 'E O CAMPEÃO É...', 'И ЧЕМПИОН — ...', 'اور چیمپئن ہے...', 'DAN JUARANYA ADALAH...', 'UND DER CHAMPION IST...'],
+  ['ROAD TO THE CUP', '夺冠之路', 'कप तक का सफ़र', 'CAMINO A LA COPA', 'LA ROUTE VERS LA COUPE', 'الطريق إلى الكأس', 'কাপের পথে', 'O CAMINHO ATÉ A COPA', 'ПУТЬ К КУБКУ', 'کپ تک کا سفر', 'JALAN MENUJU PIALA', 'DER WEG ZUM POKAL'],
+  ['YOU WIN THE MATCH!', '你赢了这场比赛！', 'आपने मैच जीता!', '¡GANAS EL PARTIDO!', 'TU GAGNES LE MATCH !', 'فزت بالمباراة!', 'আপনি ম্যাচ জিতলেন!', 'VOCÊ VENCEU A PARTIDA!', 'ВЫ ВЫИГРАЛИ МАТЧ!', 'آپ نے میچ جیت لیا!', 'KAMU MENANG!', 'DU GEWINNST DAS MATCH!'],
+  [' WINS THE MATCH!', ' 赢了这场比赛！', ' ने मैच जीता!', ' GANA EL PARTIDO!', ' GAGNE LE MATCH !', ' يفوز بالمباراة!', ' ম্যাচ জিতল!', ' VENCE A PARTIDA!', ' ВЫИГРЫВАЕТ МАТЧ!', ' نے میچ جیت لیا!', ' MEMENANGKAN LAGA!', ' GEWINNT DAS MATCH!'],
+  ['NEXT RANK', '下一段位', 'अगली रैंक', 'SIGUIENTE RANGO', 'RANG SUIVANT', 'الرتبة التالية', 'পরের র‍্যাঙ্ক', 'PRÓXIMO RANK', 'СЛЕДУЮЩИЙ РАНГ', 'اگلا رینک', 'PERINGKAT BERIKUT', 'NÄCHSTER RANG'],
+  ['# points to go', '还差 # 分', '# अंक बाकी', 'faltan # puntos', 'encore # points', 'تبقى # نقطة', 'আর # পয়েন্ট বাকি', 'faltam # pontos', 'осталось # очков', '# پوائنٹ باقی', 'kurang # poin', 'noch # Punkte'],
+  ['TOP RANK REACHED!', '已达最高段位！', 'सबसे ऊँची रैंक मिल गई!', '¡RANGO MÁXIMO!', 'RANG MAXIMUM ATTEINT !', 'بلغت أعلى رتبة!', 'সর্বোচ্চ র‍্যাঙ্কে পৌঁছেছেন!', 'RANK MÁXIMO!', 'ВЫСШИЙ РАНГ!', 'سب سے اونچا رینک مل گیا!', 'PERINGKAT TERTINGGI!', 'HÖCHSTER RANG ERREICHT!'],
+  ['ALL FIGHTERS UNLOCKED', '全部角色已解锁', 'सारे फ़ाइटर खुल गए', 'TODOS LOS LUCHADORES DESBLOQUEADOS', 'TOUS LES COMBATTANTS DÉBLOQUÉS', 'كل المقاتلين مفتوحون', 'সব যোদ্ধা আনলক', 'TODOS OS LUTADORES LIBERADOS', 'ВСЕ БОЙЦЫ ОТКРЫТЫ', 'تمام فائٹر کھل گئے', 'SEMUA PETARUNG TERBUKA', 'ALLE KÄMPFER FREI'],
+  ['UNLOCKS # NEW FIGHTERS', '解锁 # 名新角色', '# नए फ़ाइटर खुलेंगे', 'DESBLOQUEA # LUCHADORES', 'DÉBLOQUE # COMBATTANTS', 'يفتح # مقاتلاً جديداً', '# জন নতুন যোদ্ধা খুলবে', 'LIBERA # LUTADORES', 'ОТКРОЕТ # БОЙЦОВ', '# نئے فائٹر کھلیں گے', 'MEMBUKA # PETARUNG', 'SCHALTET # KÄMPFER FREI'],
+  ['WINS #', '胜 #', 'जीत #', 'VICTORIAS #', 'VICTOIRES #', 'الفوز #', 'জয় #', 'VITÓRIAS #', 'ПОБЕДЫ #', 'جیت #', 'MENANG #', 'SIEGE #'],
+  ['LOSSES #', '负 #', 'हार #', 'DERROTAS #', 'DÉFAITES #', 'الخسارة #', 'হার #', 'DERROTAS #', 'ПОРАЖЕНИЯ #', 'ہار #', 'KALAH #', 'NIEDERLAGEN #'],
+  ['PLAY RANKED', '打排位', 'रैंक मैच खेलें', 'JUGAR CLASIFICATORIA', 'JOUER EN CLASSÉ', 'العب المصنفة', 'র‍্যাঙ্ক ম্যাচ খেলুন', 'JOGAR RANQUEADA', 'ИГРАТЬ НА РАНГ', 'رینک میچ کھیلیں', 'MAIN PERINGKAT', 'RANGLISTE SPIELEN'],
+  ['RANK UP!', '段位提升！', 'रैंक बढ़ी!', '¡SUBES DE RANGO!', 'RANG SUPÉRIEUR !', 'ارتقيت رتبة!', 'র‍্যাঙ্ক বাড়ল!', 'SUBIU DE RANK!', 'РАНГ ПОВЫШЕН!', 'رینک بڑھ گیا!', 'PERINGKAT NAIK!', 'AUFGESTIEGEN!'],
+  ['RANK DOWN', '段位下降', 'रैंक घटी', 'BAJAS DE RANGO', 'RANG INFÉRIEUR', 'تراجعت رتبة', 'র‍্যাঙ্ক কমল', 'CAIU DE RANK', 'РАНГ ПОНИЖЕН', 'رینک گھٹ گیا', 'PERINGKAT TURUN', 'ABGESTIEGEN'],
+);
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -3776,7 +4196,7 @@ addEventListener('keydown', e => {
       if (c === 'KeyR' && !BN.role) restartMatch(stage.i); if (c === 'KeyN') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; }
     } else if (G.scene === 'title') { if (c === 'Enter' || c === 'Space') { G.scene = 'chars'; hits = []; } }
     else if (G.scene === 'online' || G.scene === 'lobby' || G.scene === 'friends' || G.scene === 'signin') { if (c === 'Escape') { if (G.scene === 'lobby') bnLeave(); if (G.scene === 'queue') { rqCancel(); bnLeave(true); } G.scene = G.scene === 'friends' && BN.joined ? 'lobby' : 'title'; hits = []; } }
-    else if (G.scene === 'chars') { if (c === 'ArrowLeft') { G.chr = (G.chr + CHARS.length - 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowRight') { G.chr = (G.chr + 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowUp' || c === 'ArrowDown') { G.main = MAINS[(MAINS.indexOf(G.main) + (c === 'ArrowDown' ? 1 : 3)) % 4]; savePick(); } if (c === 'KeyF') { G.alt = ALTS[(ALTS.indexOf(G.alt) + 1) % 2]; savePick(); } if (c === 'Enter' || c === 'Space') { G.scene = 'select'; hits = []; } if (c === 'Escape') { G.scene = 'title'; hits = []; } }
+    else if (G.scene === 'chars') { if (c === 'ArrowLeft') { G.chr = (G.chr + CHARS.length - 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowRight') { G.chr = (G.chr + 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowUp' || c === 'ArrowDown') { G.main = MAINS[(MAINS.indexOf(G.main) + (c === 'ArrowDown' ? 1 : 3)) % 4]; savePick(); } if (c === 'KeyF') { G.alt = ALTS[(ALTS.indexOf(G.alt) + 1) % 2]; savePick(); } if (c === 'Enter' || c === 'Space') { G.scene = G.charBack || 'select'; hits = []; } if (c === 'Escape') { G.scene = G.charBack || 'title'; hits = []; } }
     else if (G.scene === 'select') {
       if (c === 'ArrowLeft') G.page = Math.max(0, G.page - 1); if (c === 'ArrowRight') G.page = Math.min(Math.ceil(STAGES.length / 10) - 1, G.page + 1);
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(c); if (n >= 0) startStage(G.page * 10 + n);
@@ -3903,12 +4323,12 @@ function hud() {
     write(Math.round(q.pct) + '%', ax - Math.cos(an) * 22, ay - Math.sin(an) * 22, '#ffffff', 9);
   }
   const me_ = fighters[0], cards = fighters.filter(q => q.kind !== 'wild'), cardW = Math.min(112, innerWidth / (cards.length + 0.6));
-  if (!touch) cards.forEach((f, i) => { const x = 12 + i * (cardW + 8); box(x, 10, cardW, 36, G.teams && f.team != null ? (f.team ? '#24407a' : '#7a2430') : i === 0 ? '#2a3a6a' : '#3a1a2a'); write(f.name, x + 6, 21, '#ffffff', 10, 'left'); write(Math.round(f.pct) + '%', x + 6, 37, f.pct > 100 ? '#ff6a5a' : '#ffe04a', 15, 'left'); if (G.hl) { for (let h = 0; h < G.hl; h++) drawHeart(x + cardW - 12 - h * 13, 37, 4.5, h < (f.hearts === undefined ? G.hl : f.hearts)); } else write('KO ' + f.kos, x + cardW - 6, 37, '#9be15d', 10, 'right'); if (f.out) { sx.fillStyle = 'rgba(0,0,0,0.5)'; sx.fillRect(x, 10, cardW, 36); write('OUT', x + cardW / 2, 28, '#ff5a6a', 14); } });
-  else write('YOU ' + Math.round(me_.pct) + '%   ' + (G.hl ? '\u2665'.repeat(Math.max(0, me_.hearts === undefined ? G.hl : me_.hearts)) : 'KOs ' + me_.kos + '/' + G.target) + '   FALLS ' + me_.falls, 12, 18, '#ffffff', 12, 'left');
+  if (!touch) cards.forEach((f, i) => { const x = 12 + i * (cardW + 8); box(x, 10, cardW, 36, G.teams && f.team != null ? (f.team ? '#24407a' : '#7a2430') : i === 0 ? '#2a3a6a' : '#3a1a2a'); write(f.name, x + 6, 21, '#ffffff', 10, 'left'); write(Math.round(f.pct) + '%', x + 6, 37, f.pct > 100 ? '#ff6a5a' : '#ffe04a', 15, 'left'); if (G.hl) { for (let h = 0; h < G.hl; h++) drawHeart(x + cardW - 12 - h * 13, 37, 4.5, h < (f.hearts === undefined ? G.hl : f.hearts)); } else write(G.koth ? Math.floor(f.koth || 0) + ' PTS' : 'KO ' + f.kos, x + cardW - 6, 37, G.koth && f === G.koth.owner ? '#ffe04a' : '#9be15d', 10, 'right'); if (f.out) { sx.fillStyle = 'rgba(0,0,0,0.5)'; sx.fillRect(x, 10, cardW, 36); write('OUT', x + cardW / 2, 28, '#ff5a6a', 14); } });
+  else write('YOU ' + Math.round(me_.pct) + '%   ' + (G.hl ? '\u2665'.repeat(Math.max(0, me_.hearts === undefined ? G.hl : me_.hearts)) : G.koth ? 'PTS ' + Math.floor(me_.koth || 0) + '/' + KOTH_GOAL : 'KOs ' + me_.kos + '/' + G.target) + '   FALLS ' + me_.falls, 12, 18, '#ffffff', 12, 'left');
   if (BN.role && voiceAllowed()) button(innerWidth - 78, 8, 32, 28, Voice.on ? (Voice.muted ? 'x' : 'MIC') : 'MIC', Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9);
   chatHud(); button(innerWidth - 40, 8, 32, 28, '||', '#232a48', () => { G.paused = true; hits = []; keysClear(); }, 13);
   const crowd_ = !touch && 12 + cards.length * (cardW + 8) > innerWidth / 2 - 150;      // the player cards reach the middle: the title and clock go under them
-  if (!touch || stage.t < 4) write(stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, touch ? 34 : crowd_ ? 58 : 14, '#ffffffcc', 11);
+  if (!touch || stage.t < 4) write(G.koth ? 'KING OF THE HILL - FIRST TO ' + KOTH_GOAL : G.tourLive ? ROUND_ONE[G.tourLive.r] : stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, touch ? 34 : crowd_ ? 58 : 14, '#ffffffcc', 11);
   if (touch && !G.paused) {
     const p = pad(), circle = (b, fill, label, size) => { sx.lineWidth = 3; sx.strokeStyle = 'rgba(255,255,255,0.6)'; sx.fillStyle = fill; sx.beginPath(); sx.arc(b.x, b.y, b.r, 0, TAU); sx.fill(); sx.stroke(); write(label, b.x, b.y, '#ffffff', size || 13); };
     circle(p.atk, 'rgba(230,60,80,0.75)', 'HIT', 16); circle(p.spear, 'rgba(180,90,30,0.7)', me_.alt === 'bow' ? 'BOW' : 'SPEAR', 11); circle(p.roll, 'rgba(16,22,40,0.5)', 'ROLL', 12); circle(p.hook, 'rgba(200,150,30,0.7)', 'HOOK', 12); circle(p.item, me_.item ? 'rgba(150,70,220,0.85)' : 'rgba(16,22,40,0.4)', me_.item ? 'USE' : 'ITEM', 12); circle(p.taunt, 'rgba(16,22,40,0.5)', 'TAUNT', 9); circle(p.special, me_.spCd > 0.02 ? 'rgba(16,22,40,0.55)' : 'rgba(60,160,220,0.85)', 'SPECIAL', 9); if (me_.spCd > 0.02) { const S = SPECIALS[CHARS[me_.chr || 0].sp], u = clamp(me_.spCd / (S ? S.cd : 6), 0, 1); sx.fillStyle = 'rgba(0,0,0,0.55)'; sx.beginPath(); sx.moveTo(p.special.x, p.special.y); sx.arc(p.special.x, p.special.y, p.special.r, -Math.PI / 2, -Math.PI / 2 + TAU * u); sx.closePath(); sx.fill(); }
@@ -3927,6 +4347,8 @@ function hud() {
     sx.fillStyle = 'rgba(8,10,24,0.82)'; sx.fillRect(0, 0, innerWidth, innerHeight); hits = [];
     const mid = innerWidth / 2, H = innerHeight, short = H < 520;
     const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ...(CGB ? [] : [['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()]]), ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
+      : G.tourLive ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['BACK TO BRACKET', '#7a3ac8', () => { clearMatch(); goScene('tour'); }], ['MAIN MENU', '#8a2a3a', () => { clearMatch(); goScene('title'); }]]
+      : G.koth ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); restartMatch(stage.i); }], ['RESTART', '#3a3f58', () => restartMatch(stage.i)], ['NEW ARENA', '#3a3f58', () => startKoth(Math.random() * STAGES.length | 0)], ['MAIN MENU', '#8a2a3a', () => { clearMatch(); goScene('title'); }]]
       : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); restartMatch(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; restartMatch(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => restartMatch(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
     const cols = short || items.length > 8 ? 2 : 1, bw = Math.min(230, (innerWidth - 30) / cols - 6), bh = short ? 34 : 40, gap = short ? 8 : 10, rows = Math.ceil(items.length / cols), total = rows * (bh + gap) - gap, y0 = Math.max(56, (H - total) / 2 + 14);
     write('PAUSED', mid, y0 - 30, '#ffffff', short ? 22 : 28); if (Voice.err && BN.role) write(Voice.err, mid, H - 14, '#ff9a8a', 11);
@@ -3973,7 +4395,7 @@ function render() {
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
     sx.save(); sx.scale(DPR, DPR); if (!(window.PROMO && window.PROMO.clean)) { hud(); } else { hits = []; } drawPodium(); drawFeed(); playersDraw(); controlsDraw(); chatOverlay(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); chatMenuUi(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else if (G.scene === 'rank') rankScreen(); else if (G.scene === 'koth') kothScreen(); else if (G.scene === 'tour') cupScreen(); else if (G.scene === 'trophy') trophyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); chatMenuUi(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
