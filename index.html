@@ -3419,6 +3419,11 @@ TR_ROWS.push(
 ['frenzy','狂暴','उन्माद','frenesí','frénésie','هياج','উন্মাদনা','frenesi','неистовство','جنون','mengamuk','Raserei']
 );
 
+TR_ROWS.push(
+['READY...','准备…','तैयार…','PREPARADOS…','PRÊT…','استعد…','প্রস্তুত…','PREPARAR…','ПРИГОТОВИТЬСЯ…','تیار…','BERSIAP…','BEREIT…'],
+['FIGHT!','开打！','लड़ो!','¡A LUCHAR!','COMBAT !','قاتل!','লড়ো!','LUTEM!','БОЙ!','لڑو!','BERTARUNG!','KÄMPFT!']
+);
+
 // ================================================================ CHAT: room chat (friends rooms + parties, also inside a match) and friend-to-friend messages from the menus.
 // Everything is filtered when it is sent AND again when it arrives; a flagged message is dropped, never shown. Nothing is stored on a server.
 const CHAT = { log: [], dm: {}, unread: {}, muted: new Set(), cd: 0, panel: false, dmWith: null, note: '', noteT: -99, rows: [] };
@@ -3652,6 +3657,92 @@ moveParams = function (f, in_, dt) {
   return o;
 };
 
+// ================================================================ POLISH: match intro, KO banner, lost-heart feedback, button press feel, screen fades
+const POL = { scene: '', fade: 0, intro: 0, ko: 0, koText: '', koCol: '#ffe04a', hurtT: 0, hearts: null, press: null, broken: [] };
+const introZoom = () => { if (POL.intro <= 0 || G.demo) return 1; const u = Math.min(1, (T - POL.introAt) / 1.1); return 0.72 + 0.28 * (1 - Math.pow(1 - u, 3)); };
+const _startStagePol = startStage;
+startStage = function (i) { _startStagePol(i); if (!G.tut && !G.tutStarting) { POL.intro = 1; POL.introAt = T; POL.hearts = null; POL.ko = 0; POL.broken = []; } };
+const _koPol = knockOut;
+knockOut = function (f) {
+  _koPol(f); if (G.demo || G.tut) return;
+  const me = fighters[0]; POL.ko = T + 1.1; POL.koText = f === me ? 'OUCH!' : 'KO!'; POL.koCol = f === me ? '#ff5a4a' : '#ffe04a';
+};
+// every tapped button flashes and clicks
+const _tapAtPol = tapAt;
+tapAt = function (x, y) {
+  let hit = null; for (let i = hits.length - 1; i >= 0; i--) { const b = hits[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { hit = { x: b.x, y: b.y, w: b.w, h: b.h }; break; } }
+  const r = _tapAtPol(x, y); if (r && hit) { POL.press = { ...hit, at: T }; tone(760, 1150, 0.05, 0.07, 'square'); } return r;
+};
+function polishOverlay() {
+  if (typeof sx === 'undefined') return; const W = innerWidth, H = innerHeight; sx.save(); sx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // screens fade in instead of popping
+  const sc = G.scene + (G.scene === 'play' && stage.def ? stage.def.name : ''); if (POL.scene !== sc) { POL.scene = sc; POL.fade = T; }
+  const fu = 1 - (T - POL.fade) / 0.28; if (fu > 0 && POL.fade > 0) { sx.fillStyle = 'rgba(5,6,15,' + (fu * fu).toFixed(3) + ')'; sx.fillRect(0, 0, W, H); }
+  // the button just pressed
+  if (POL.press) { const u = (T - POL.press.at) / 0.22; if (u >= 1) POL.press = null; else { const g = u * 6; sx.strokeStyle = 'rgba(255,255,255,' + (1 - u).toFixed(3) + ')'; sx.lineWidth = 3; sx.strokeRect(POL.press.x - g, POL.press.y - g, POL.press.w + g * 2, POL.press.h + g * 2); sx.fillStyle = 'rgba(255,255,255,' + (0.28 * (1 - u)).toFixed(3) + ')'; sx.fillRect(POL.press.x, POL.press.y, POL.press.w, POL.press.h); } }
+  if (G.scene === 'play' && !G.demo && !G.tut && fighters.length) {
+    // READY... FIGHT!
+    if (POL.intro > 0) {
+      const t = T - POL.introAt; if (t > 1.9) POL.intro = 0;
+      else {
+        const go = t > 0.95, k = go ? Math.min(1, (t - 0.95) / 0.18) : Math.min(1, t / 0.18), size = Math.min(64, W / 9) * (1.6 - 0.6 * k), al = go ? Math.max(0, Math.min(1, (1.9 - t) / 0.35)) : Math.max(0, Math.min(1, (0.95 - t) / 0.2));
+        const bandH = Math.min(96, H * 0.2), by = H * 0.3 - bandH / 2; sx.globalAlpha = al * 0.55; sx.fillStyle = '#05060f'; sx.fillRect(0, by, W, bandH); sx.fillStyle = go ? '#ffd23a' : '#5ab0ff'; sx.fillRect(0, by, W, 3); sx.fillRect(0, by + bandH - 3, W, 3);
+        sx.globalAlpha = al; write(go ? 'FIGHT!' : 'READY...', W / 2, H * 0.3, go ? '#ffd23a' : '#ffffff', size); sx.globalAlpha = 1;
+        if (go && !POL.gong) { POL.gong = 1; tone(300, 900, 0.3, 0.2, 'sawtooth'); } if (!go) POL.gong = 0;
+      }
+    }
+    // KO!
+    const left = POL.ko - T; if (left > 0) { const u = 1 - left / 1.1, k = Math.min(1, u / 0.12), size = Math.min(84, W / 7) * (1.9 - 0.9 * k); sx.globalAlpha = Math.min(1, left / 0.35); write(POL.koText, W / 2, H * 0.34, POL.koCol, size); sx.globalAlpha = 1; }
+    // a lost heart: it breaks and falls, and the edges flash red
+    const me = fighters[0];
+    if (G.hl && me.hearts !== undefined) { if (POL.hearts !== null && me.hearts < POL.hearts) { POL.hurtT = T + 0.9; POL.broken.push({ at: T }); tone(220, 60, 0.5, 0.22, 'triangle'); } POL.hearts = me.hearts; }
+    const red = POL.hurtT - T; if (red > 0) { const g = sx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(1, 'rgba(255,40,40,' + (0.5 * red / 0.9).toFixed(3) + ')'); sx.fillStyle = g; sx.fillRect(0, 0, W, H); }
+    for (let i = POL.broken.length - 1; i >= 0; i--) {
+      const u = (T - POL.broken[i].at) / 1.1; if (u >= 1) { POL.broken.splice(i, 1); continue; }
+      const x = W / 2, y = H * 0.5 + u * u * H * 0.25, d = u * 40; sx.globalAlpha = 1 - u; write('\u2665', x - 10 - d, y, '#ff4a5a', 40); write('\u2665', x + 10 + d, y + d * 0.3, '#a82438', 40); sx.globalAlpha = 1;
+    }
+  }
+  sx.restore();
+}
+const _renderPol = render;
+render = function () { _renderPol(); polishOverlay(); };
+
+// ================================================================ RICHER ART: shallow water / glowing shores, sun and shade on the ground, flower patches, fuller tree crowns, soft screen edges
+const SHORE = { water: [150, 240, 232], mud: [190, 215, 120], lava: [255, 214, 90], void: [150, 110, 255], sky: [255, 255, 255] };
+function artPass(d) {
+  const m = stage.mask; if (!m || !stage.groundCv || !stage.outCv) return;
+  // how far each pixel round the island is from land (up to 18 px)
+  const R_ = 18, dist = new Uint8Array(SW * SH), q = new Int32Array(SW * SH); let head = 0, tail = 0;
+  for (let y = 1; y < SH - 1; y++) for (let x = 1; x < SW - 1; x++) { const i = y * SW + x; if (!m[i] && (m[i - 1] || m[i + 1] || m[i - SW] || m[i + SW])) { dist[i] = 1; q[tail++] = i; } }
+  while (head < tail) { const i = q[head++], v = dist[i]; if (v >= R_) continue; const x = i % SW; for (const j of [x > 0 ? i - 1 : -1, x < SW - 1 ? i + 1 : -1, i - SW, i + SW]) { if (j < 0 || j >= SW * SH || m[j] || dist[j]) continue; dist[j] = v + 1; q[tail++] = j; } }
+  const col = SHORE[d.out] || SHORE.water, oc = stage.outCv.getContext('2d'), img = oc.getImageData(PAD, PAD, SW, SH), a = img.data;
+  for (let k = 0; k < tail; k++) { const i = q[k], u = 1 - (dist[i] - 1) / R_; let t = u * u * (d.out === 'sky' ? 0.45 : d.out === 'void' ? 0.55 : 0.72); t = Math.round(t * 6 + (((i % SW) + (i / SW | 0)) & 1) * 0.5) / 6; if (t <= 0) continue; const p = i * 4; a[p] += (col[0] - a[p]) * t; a[p + 1] += (col[1] - a[p + 1]) * t; a[p + 2] += (col[2] - a[p + 2]) * t; }
+  oc.putImageData(img, PAD, PAD);
+  // warm sun patches and cool shade on the ground, so a big island is never one flat colour
+  const gc = stage.groundCv.getContext('2d'); gc.save(); gc.globalCompositeOperation = 'source-atop';
+  const R = rng(1000 + (stage.i || 0) * 17);
+  for (let k = 0; k < 16; k++) { const x = R() * SW, y = R() * SH, r = 50 + R() * 110, sun = k % 2 === 0, g_ = gc.createRadialGradient(x, y, 0, x, y, r); g_.addColorStop(0, sun ? 'rgba(255,246,170,0.16)' : 'rgba(10,30,70,0.15)'); g_.addColorStop(1, sun ? 'rgba(255,246,170,0)' : 'rgba(10,30,70,0)'); gc.fillStyle = g_; gc.fillRect(x - r, y - r, r * 2, r * 2); }
+  // little clusters of flowers on the green maps, glints on snow and ice, pebbles elsewhere
+  const green = d.surf === 'grass' || d.surf === 'jungle' || d.surf === 'mush' || d.surf === 'purple', cold = d.surf === 'snow' || d.surf === 'ice';
+  for (let k = 0, made = 0; k < 400 && made < 34; k++) {
+    const x = 8 + (R() * (SW - 16) | 0), y = 8 + (R() * (SH - 16) | 0); if (!m[y * SW + x] || stage.edge[y * SW + x] < 8) continue; made++;
+    const c = green ? ['#ffffff', '#ffe04a', '#ff8ac0', '#b89aff', '#ff7a6a'][made % 5] : cold ? '#ffffff' : null;
+    for (let n = 0; n < 6; n++) { const px_ = x + (R() * 14 - 7 | 0), py_ = y + (R() * 10 - 5 | 0); if (green) { gc.fillStyle = '#1f6a2c'; gc.fillRect(px_, py_ + 1, 1, 2); gc.fillStyle = c; gc.fillRect(px_ - 1, py_, 3, 1); gc.fillRect(px_, py_ - 1, 1, 3); gc.fillStyle = '#ffb02a'; gc.fillRect(px_, py_, 1, 1); } else if (cold) { gc.fillStyle = c; gc.fillRect(px_, py_, 1, 1); } else { gc.fillStyle = 'rgba(0,0,0,0.28)'; gc.fillRect(px_, py_ + 1, 3, 1); gc.fillStyle = 'rgba(255,255,255,0.3)'; gc.fillRect(px_, py_, 2, 1); } }
+  }
+  gc.restore();
+}
+const _paintStage = paintStage;
+paintStage = function (d, R) { _paintStage(d, R); try { artPass(d); } catch (e) { } };
+// fuller tree crowns: light leaves on the sunny side, deeper ones below (painted onto the tree pictures once)
+(function richTrees() {
+  const R = rng(4242);
+  for (const tt of [typeof OAK !== 'undefined' ? OAK : null, typeof OAK2 !== 'undefined' ? OAK2 : null, typeof PINE !== 'undefined' ? PINE : null]) {
+    if (!tt || !tt.top || !tt.top.getContext) continue; const c = tt.top.getContext('2d'), w = tt.top.width, h = tt.top.height; c.save(); c.globalCompositeOperation = 'source-atop';
+    for (let k = 0; k < 170; k++) { const x = R() * w | 0, y = R() * h | 0, lit = (x / w + y / h) < 0.95; c.fillStyle = lit ? (k % 3 ? 'rgba(200,255,120,0.42)' : 'rgba(255,255,190,0.38)') : 'rgba(5,45,30,0.34)'; c.fillRect(x, y, 3, 2); c.fillRect(x + 1, y - 1, 1, 1); }
+    c.restore();
+  }
+})();
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -3816,7 +3907,8 @@ function hud() {
   else write('YOU ' + Math.round(me_.pct) + '%   ' + (G.hl ? '\u2665'.repeat(Math.max(0, me_.hearts === undefined ? G.hl : me_.hearts)) : 'KOs ' + me_.kos + '/' + G.target) + '   FALLS ' + me_.falls, 12, 18, '#ffffff', 12, 'left');
   if (BN.role && voiceAllowed()) button(innerWidth - 78, 8, 32, 28, Voice.on ? (Voice.muted ? 'x' : 'MIC') : 'MIC', Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9);
   chatHud(); button(innerWidth - 40, 8, 32, 28, '||', '#232a48', () => { G.paused = true; hits = []; keysClear(); }, 13);
-  if (!touch || stage.t < 4) write(stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, touch ? 34 : 14, '#ffffffcc', 11);
+  const crowd_ = !touch && 12 + cards.length * (cardW + 8) > innerWidth / 2 - 150;      // the player cards reach the middle: the title and clock go under them
+  if (!touch || stage.t < 4) write(stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, touch ? 34 : crowd_ ? 58 : 14, '#ffffffcc', 11);
   if (touch && !G.paused) {
     const p = pad(), circle = (b, fill, label, size) => { sx.lineWidth = 3; sx.strokeStyle = 'rgba(255,255,255,0.6)'; sx.fillStyle = fill; sx.beginPath(); sx.arc(b.x, b.y, b.r, 0, TAU); sx.fill(); sx.stroke(); write(label, b.x, b.y, '#ffffff', size || 13); };
     circle(p.atk, 'rgba(230,60,80,0.75)', 'HIT', 16); circle(p.spear, 'rgba(180,90,30,0.7)', me_.alt === 'bow' ? 'BOW' : 'SPEAR', 11); circle(p.roll, 'rgba(16,22,40,0.5)', 'ROLL', 12); circle(p.hook, 'rgba(200,150,30,0.7)', 'HOOK', 12); circle(p.item, me_.item ? 'rgba(150,70,220,0.85)' : 'rgba(16,22,40,0.4)', me_.item ? 'USE' : 'ITEM', 12); circle(p.taunt, 'rgba(16,22,40,0.5)', 'TAUNT', 9); circle(p.special, me_.spCd > 0.02 ? 'rgba(16,22,40,0.55)' : 'rgba(60,160,220,0.85)', 'SPECIAL', 9); if (me_.spCd > 0.02) { const S = SPECIALS[CHARS[me_.chr || 0].sp], u = clamp(me_.spCd / (S ? S.cd : 6), 0, 1); sx.fillStyle = 'rgba(0,0,0,0.55)'; sx.beginPath(); sx.moveTo(p.special.x, p.special.y); sx.arc(p.special.x, p.special.y, p.special.r, -Math.PI / 2, -Math.PI / 2 + TAU * u); sx.closePath(); sx.fill(); }
@@ -3828,7 +3920,7 @@ function hud() {
   if (!touch && me_.item && !G.paused) { const img = ITEMS[me_.item].img; box(12, 56, 190, 30, '#3a2a5a'); sx.drawImage(img, 18, 59, 24, 24); write(ITEMS[me_.item].name, 48, 66, '#ffe04a', 10, 'left'); write('press Q: ' + ITEMS[me_.item].tip, 48, 79, '#ffffff', 8, 'left'); }
   if (!touch && (me_.hammer > 0 || me_.chick > 0) && !G.paused) write((me_.hammer > 0 ? 'HAMMER x' + me_.hammer : 'CHICKEN x' + me_.chick) + '  (hit to swing)', 12, 100, '#ff9ac0', 10, 'left');
   tutorialHud();
-  if (!G.tut && !G.over && fighters.length > 1) { const L = matchLeft(), mm = Math.floor(L / 60), ss = Math.floor(L % 60), txt = mm + ':' + String(ss).padStart(2, '0'), low = L < 30; write(txt, innerWidth / 2, touch ? 14 : 30, low && Math.sin(T * 8) > 0 ? '#ff6a5a' : low ? '#ffe04a' : '#ffffff', low ? 18 : 14); }
+  if (!G.tut && !G.over && fighters.length > 1) { const L = matchLeft(), mm = Math.floor(L / 60), ss = Math.floor(L % 60), txt = mm + ':' + String(ss).padStart(2, '0'), low = L < 30; write(txt, innerWidth / 2, touch ? 14 : (12 + Math.min(fighters.filter(q => q.kind !== 'wild').length, 8) * (Math.min(112, innerWidth / (fighters.filter(q => q.kind !== 'wild').length + 0.6)) + 8) > innerWidth / 2 - 150 ? 74 : 30), low && Math.sin(T * 8) > 0 ? '#ff6a5a' : low ? '#ffe04a' : '#ffffff', low ? 18 : 14); }
   if (replay) { sx.fillStyle = 'rgba(0,0,0,0.5)'; sx.fillRect(0, 0, innerWidth, 40); sx.fillRect(0, innerHeight - 40, innerWidth, 40); write('INSTANT REPLAY', innerWidth / 2, 20, '#ff5a4a', 20); write(touch ? 'tap to skip' : 'press any key to skip', innerWidth / 2, innerHeight - 20, '#ffffff', 12); sx.fillStyle = '#ff2a1a'; sx.beginPath(); sx.arc(innerWidth / 2 - 100, 20, 5 + (Math.sin(T * 8) > 0 ? 1 : 0), 0, TAU); sx.fill(); return; }
   if (G.over && !replay && !(G.hl && G.over.t > 1.6)) { sx.fillStyle = 'rgba(0,0,0,0.35)'; sx.fillRect(0, innerHeight * 0.4, innerWidth, 70); write(G.over.winner === fighters[0] ? 'YOU WIN!' : G.over.winner.name + ' WINS', innerWidth / 2, innerHeight * 0.4 + 35, '#ffe04a', 34); }
   if (G.paused) {
@@ -3853,7 +3945,7 @@ function camStep(snapNow) {
   const f0 = Math.min(1, BW / bw, BH / bh); bw *= f0; bh *= f0;
   const FL = replay ? replay.frames[replay.i].f : fighters, me = FL[0], alive_ = q => q && q.ko <= 0 && !q.gone && !q.out && q.kind !== 'wild';
   let who = window.PROMO && window.PROMO.who && alive_(window.PROMO.who) ? window.PROMO.who : alive_(me) ? me : null; if (!who) { let bd = 1e9; for (const q of FL) if (alive_(q)) { const d = me ? Math.hypot(q.x - me.x, q.y - me.y) : 0; if (d < bd) { bd = d; who = q; } } }
-  const pt_ = window.PROMO && window.PROMO.pt, tx = pt_ ? pt_.x : who ? who.x : (me ? me.x : SW / 2), ty = pt_ ? pt_.y : who ? who.y - 8 : (me ? me.y : SH / 2), tz = (touch ? 1.42 : 1.3) * ((window.PROMO && window.PROMO.z) || 1);
+  const pt_ = window.PROMO && window.PROMO.pt, tx = pt_ ? pt_.x : who ? who.x : (me ? me.x : SW / 2), ty = pt_ ? pt_.y : who ? who.y - 8 : (me ? me.y : SH / 2), tz = (touch ? 1.42 : 1.3) * ((window.PROMO && window.PROMO.z) || 1) * introZoom();
   const k = snapNow || !who ? 1 : 0.2; if (snapNow || Math.hypot(cam.x - tx, cam.y - ty) > 260) { cam.x = tx; cam.y = ty; } else { cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k); } cam.z = lerp(cam.z, tz, 0.15);
   const vw = bw / cam.z, vh = bh / cam.z;
   const cx = clamp(cam.x, -PAD + vw / 2, SW + PAD - vw / 2), cy = clamp(cam.y, -PAD + vh / 2, SH + PAD - vh / 2);
