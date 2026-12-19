@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Forest Walk</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10220f; overflow: hidden; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; user-select: none; -webkit-user-select: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+// ---------------------------------------------------------------- basics
+const screenCv = document.getElementById('c'), sx = screenCv.getContext('2d');
+const buf = document.createElement('canvas'), g = buf.getContext('2d');
+const TAU = Math.PI * 2, OUT = '#161a33';
+const WORLD_W = 1920, WORLD_H = 1440;
+let W = 480, H = 270, S = 3, DPR = 1, T = 0;
+
+function rng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const R = rng(20261217);
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const hash = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash(xi, yi), hash(xi + 1, yi), u), lerp(hash(xi, yi + 1), hash(xi + 1, yi + 1), u), v);
+}
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+const px = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+// filled pixel ellipse (hard edges, no smoothing)
+function blob(c, cx, cy, rx, ry, col) {
+  c.fillStyle = col;
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    const d = (y + 0.5 - cy) / ry; if (Math.abs(d) >= 1) continue;
+    const half = rx * Math.sqrt(1 - d * d), x0 = Math.round(cx - half), x1 = Math.round(cx + half);
+    if (x1 > x0) c.fillRect(x0, y, x1 - x0, 1);
+  }
+}
+// add a 1px dark outline around whatever is painted on a canvas
+function outline(cv, col) {
+  const c = cv.getContext('2d'), w = cv.width, h = cv.height, d = c.getImageData(0, 0, w, h), a = d.data;
+  const solid = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) solid[i] = a[i * 4 + 3] > 40 ? 1 : 0;
+  const n = parseInt(col.slice(1), 16);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (solid[i]) continue;
+    if ((x > 0 && solid[i - 1]) || (x < w - 1 && solid[i + 1]) || (y > 0 && solid[i - w]) || (y < h - 1 && solid[i + w])) { a[i * 4] = n >> 16; a[i * 4 + 1] = (n >> 8) & 255; a[i * 4 + 2] = n & 255; a[i * 4 + 3] = 255; }
+  }
+  c.putImageData(d, 0, 0); return cv;
+}
+
+// ---------------------------------------------------------------- the hero (ROOK from Dead Drop, as pixel art)
+const HERO = { jacket: ['#ff8a68', '#e0533d', '#b63c2b', '#80282a'], band: '#2f8fd8', bandHi: '#6cc0ff', bandLo: '#1f5f9c', boot: '#2c3e66', bootHi: '#46619a' };
+function heroFrame(dir, o) {      // dir: 'down' | 'up' | 'side' (facing right)
+  const [cv, c] = mk(36, 36);
+  const bob = o.bob || 0, sq = o.squash || 0, cx = 18 + (o.lean || 0), cy = 19 + bob, rx = 9.5 + sq, ry = 9.5 - sq;
+  // feet (behind the body)
+  const foot = (x, y) => { const [f, fc] = mk(36, 36); blob(fc, x, y, 3.6, 2.5, HERO.boot); px(fc, Math.round(x) - 2, Math.round(y) - 2, 3, 1, HERO.bootHi); c.drawImage(outline(f, OUT), 0, 0); };
+  const feet = o.feet || [[0, 0], [0, 0]];
+  if (dir === 'side') { foot(16 + feet[0][0], 29 - feet[0][1]); foot(21 + feet[1][0], 29 - feet[1][1]); }
+  else { foot(13.5 + feet[0][0], 29 - feet[0][1]); foot(22.5 + feet[1][0], 29 - feet[1][1]); }
+  // headband tails that hang behind the body
+  const flap = o.flap || 0;
+  const tail = (c2, x, y, dx, dy, len) => { for (let i = 0; i < len; i++) { const wob = Math.round(Math.sin(flap + i * 0.8) * i * 0.3); const X = Math.round(x + dx * i), Y = Math.round(y + dy * i) + wob; px(c2, X, Y, 2, 2, i > len - 3 ? HERO.bandLo : HERO.band); } };
+  // body
+  const [b, bc] = mk(36, 36);
+  if (dir === 'side') tail(bc, cx - 9, cy - 5, -1, o.run ? 0 : 0.35, o.run ? 8 : 6);
+  if (dir === 'down') tail(bc, cx - 9, cy - 5, -0.7, 0.45, o.run ? 7 : 5);
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+    const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry, d = nx * nx + ny * ny; if (d > 1) continue;
+    const l = -nx * 0.55 - ny * 0.75 + Math.sqrt(1 - d) * 0.55, dith = ((x + y) & 1) * 0.08;
+    let k = l + dith > 0.78 ? 0 : l + dith > 0.12 ? 1 : l + dith > -0.38 ? 2 : 3;
+    if (d > 0.7 && nx > 0.3 && ny > 0.35) k = 2;      // bounce light
+    px(bc, x, y, 1, 1, HERO.jacket[k]);
+  }
+  px(bc, Math.round(cx - 6), Math.round(cy - 7), 3, 1, '#ffd0c0'); px(bc, Math.round(cx - 7), Math.round(cy - 6), 1, 2, '#ffd0c0');
+  // headband: a curved strip hugging the ball
+  for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+    const nx = (x + 0.5 - cx) / rx; if (Math.abs(nx) >= 0.99) continue;
+    const curve = dir === 'up' ? Math.round((1 - nx * nx) * 1.6) : -Math.round((1 - nx * nx) * 1.6);
+    const y = Math.round(cy - 4 + curve);
+    px(bc, x, y, 1, 1, nx < -0.2 ? HERO.bandHi : HERO.band); px(bc, x, y + 1, 1, 1, HERO.band); px(bc, x, y + 2, 1, 1, HERO.bandLo);
+  }
+  c.drawImage(outline(b, OUT), 0, 0);
+  if (dir === 'up') {      // knot + tails on the back of the head
+    const [k, kc] = mk(36, 36); tail(kc, cx - 2, cy - 2, -0.8, 0.7, o.run ? 5 : 4); tail(kc, cx + 1, cy - 2, 0.8, 0.7, o.run ? 5 : 4); blob(kc, cx, cy - 1.5, 2.6, 2.2, HERO.band); px(kc, Math.round(cx) - 1, Math.round(cy) - 3, 2, 1, HERO.bandHi); c.drawImage(outline(k, OUT), 0, 0);
+  }
+  // face
+  if (dir !== 'up') {
+    const ex = dir === 'side' ? [cx - 1, cx + 5] : [cx - 5, cx + 1];
+    for (const e of ex) {
+      const x = Math.round(e), y = Math.round(cy - 2);
+      if (o.blink) { px(c, x, y + 3, 3, 1, OUT); continue; }
+      px(c, x - 1, y, 6, 6, OUT); px(c, x, y - 1, 4, 8, OUT);      // rim
+      px(c, x, y, 4, 6, '#ffffff'); px(c, x + 1, y + 2, 2, 3, OUT); px(c, x + 2, y + 2, 1, 1, '#ffffff');      // white all round the pupil
+    }
+    const mx = Math.round(dir === 'side' ? cx + 4 : cx - 1), my = Math.round(cy + 6);
+    px(c, mx, my, 1, 1, OUT); px(c, mx + 1, my + 1, 2, 1, OUT); px(c, mx + 3, my, 1, 1, OUT);
+    const cheeks = dir === 'side' ? [cx - 2, cx + 8] : [cx - 8, cx + 6];
+    for (const q of cheeks) px(c, Math.round(q), Math.round(cy + 4), 2, 1, '#ff9ab0');
+  }
+  return cv;
+}
+const FR = {};
+(function buildHero() {
+  for (const dir of ['down', 'up', 'side']) {
+    const set = FR[dir] = { idle: [], blink: [], walk: [], run: [] };
+    for (let i = 0; i < 4; i++) { const s = [0, 0.35, 0.6, 0.3][i]; set.idle.push(heroFrame(dir, { squash: s, bob: i === 2 ? 1 : 0, flap: i * TAU / 4 })); set.blink.push(heroFrame(dir, { squash: s, bob: i === 2 ? 1 : 0, flap: i * TAU / 4, blink: true })); }
+    for (const run of [false, true]) for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU, amp = run ? 5 : 3, lift = run ? 4 : 2.5;
+      const feet = dir === 'side' ? [[Math.cos(a) * amp, Math.max(0, Math.sin(a)) * lift], [-Math.cos(a) * amp, Math.max(0, -Math.sin(a)) * lift]]
+        : [[0, Math.max(0, Math.sin(a)) * lift], [0, Math.max(0, -Math.sin(a)) * lift]];
+      const up = Math.abs(Math.sin(a));
+      (run ? set.run : set.walk).push(heroFrame(dir, { feet, bob: -Math.round(up * (run ? 3 : 2)), squash: (0.5 - up) * (run ? 1.6 : 1), flap: a * 2, run, lean: run && dir === 'side' ? 2 : 0 }));
+    }
+  }
+})();
+
+// ---------------------------------------------------------------- the land: paths, river, pond
+const riverX = y => 1290 + Math.sin(y * 0.0052) * 130 + Math.sin(y * 0.0137 + 2) * 45;
+const POND = { x: 520, y: 1000, rx: 170, ry: 105 };
+const PATHS = [
+  [[0, 760], [260, 735], [470, 640], [720, 690], [960, 720], [1120, 700], [1300, 690], [1470, 700], [1640, 590], [1920, 560]],
+  [[720, 690], [690, 500], [560, 380], [470, 250], [440, 0]],
+  [[960, 720], [1000, 900], [880, 1080], [900, 1260], [1040, 1440]],
+];
+const BRIDGE = { y: 692, half: 24, x0: riverX(692) - 66, x1: riverX(692) + 66 };
+const CIRCLE = { x: 470, y: 270 }, CAMP = { x: 900, y: 1150 };
+function pathDist(x, y) {
+  let best = 1e9;
+  for (const p of PATHS) for (let i = 0; i < p.length - 1; i++) {
+    const [ax, ay] = p[i], [bx, by] = p[i + 1], dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+  }
+  return best;
+}
+// the gorge in the middle of the forest: only the grapple gets you across
+const GORGE = { x: 940, y: 462, rx: 205, ry: 135, ix: 66, iy: 42 };
+const PILLARS = [[-136, 4], [138, -2], [2, 94], [-4, -92]].map(q => ({ x: GORGE.x + q[0], y: GORGE.y + q[1], r: 22 }));
+function inGorge(x, y) {
+  const dx = x - GORGE.x, dy = y - GORGE.y, wob = (noise(x / 19, y / 19) - 0.5) * 0.09;
+  if (Math.hypot(dx / GORGE.rx, dy / GORGE.ry) + wob > 1) return false;
+  if (Math.hypot(dx / GORGE.ix, dy / GORGE.iy) + wob * 2 < 1) return false;
+  for (const p of PILLARS) if (Math.hypot(x - p.x, (y - p.y) * 1.25) + wob * 30 < p.r) return false;
+  return true;
+}
+const HEDGE = { x: 1112, y: 868, r: 68 }, ISLE = { x: 540, y: 996, r: 34 };
+const special = (x, y, pad) => Math.hypot((x - GORGE.x) / (GORGE.rx + pad), (y - GORGE.y) / (GORGE.ry + pad)) < 1 || Math.hypot(x - HEDGE.x, y - HEDGE.y) < HEDGE.r + pad || Math.hypot(x - ISLE.x, y - ISLE.y) < ISLE.r + pad;
+// > 0 means in water; bigger = deeper
+function waterDepth(x, y) {
+  const wob = (noise(x / 23, y / 23) - 0.5) * 12;
+  const river = 40 - Math.abs(x - riverX(y)) + wob;
+  const pond = (1 - Math.hypot((x - POND.x) / POND.rx, (y - POND.y) / POND.ry)) * POND.ry + wob;
+  return Math.min(Math.max(river, pond), (Math.hypot(x - ISLE.x, (y - ISLE.y) * 1.2) - ISLE.r) + wob * 0.5);
+}
+const onBridge = (x, y) => x > BRIDGE.x0 && x < BRIDGE.x1 && Math.abs(y - BRIDGE.y) < BRIDGE.half;
+function surface(x, y) {
+  if (onBridge(x, y)) return 'wood';
+  if (waterDepth(x, y) > 0) return 'water';
+  if (pathDist(x, y) < 17) return 'dirt';
+  return 'grass';
+}
+
+// ---------------------------------------------------------------- paint the ground once
+const [ground, gc] = mk(WORLD_W, WORLD_H);
+const waterPts = [];
+(function paintGround() {
+  const img = gc.createImageData(WORLD_W, WORLD_H), a = img.data;
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const GRASS = ['#2f6b34', '#3a7f38', '#47933c', '#55a540', '#68b846'].map(hex);
+  const DIRT = ['#8a6238', '#a87c48', '#bd9259', '#cfa76c'].map(hex);
+  const SAND = hex('#d8c27e'), WET = hex('#8f8a52');
+  const WATER = ['#6fd0d0', '#44b0c8', '#2f8cbc', '#2570a6', '#1d588c'].map(hex);
+  // coarse path distances so painting is quick
+  const CW = WORLD_W / 4 + 2, coarse = new Float32Array(CW * (WORLD_H / 4 + 2));
+  for (let j = 0; j <= WORLD_H / 4; j++) for (let i = 0; i <= WORLD_W / 4; i++) coarse[j * CW + i] = pathDist(i * 4, j * 4);
+  const pd = (x, y) => { const i = x >> 2, j = y >> 2, u = (x & 3) / 4, v = (y & 3) / 4, k = j * CW + i; return lerp(lerp(coarse[k], coarse[k + 1], u), lerp(coarse[k + CW], coarse[k + CW + 1], u), v); };
+  for (let y = 0; y < WORLD_H; y++) for (let x = 0; x < WORLD_W; x++) {
+    const dith = ((x + y * 2) & 3) / 4 - 0.375, d = waterDepth(x, y), p = pd(x, y) + (noise(x / 9, y / 9) - 0.5) * 11;
+    let col;
+    if (d > 0) {
+      col = WATER[clamp(Math.floor(d / 9 + dith * 0.8), 0, 4)];
+      if (d < 2) col = [190, 240, 232];
+      if (d > 5 && x % 9 === 0 && y % 7 === 0 && hash(x, y) > 0.55) waterPts.push([x, y, hash(y, x) * TAU]);
+    } else if (d > -3) col = WET;
+    else if (d > -8 + dith * 3) col = SAND;
+    else if (p < 17) {
+      const n = noise(x / 14, y / 14) * 0.7 + hash(x, y) * 0.3;
+      col = DIRT[p > 14 ? 0 : clamp(Math.floor(1 + n * 2.6 + dith * 0.5), 1, 3)];
+    } else {
+      const n = noise(x / 90, y / 90) * 0.6 + noise(x / 26, y / 26) * 0.28 + noise(x / 7, y / 7) * 0.12;
+      let k = clamp(Math.floor((n - 0.22) * 8 + dith), 0, 4);
+      if (p < 20) k = Math.max(0, k - 1);
+      col = GRASS[k];
+    }
+    const i = (y * WORLD_W + x) * 4; a[i] = col[0]; a[i + 1] = col[1]; a[i + 2] = col[2]; a[i + 3] = 255;
+  }
+  // the ravine: a rock wall under every far edge, then darkness
+  for (let x = GORGE.x - GORGE.rx - 24; x < GORGE.x + GORGE.rx + 24; x++) {
+    let run = 0;
+    for (let y = GORGE.y - GORGE.ry - 24; y < GORGE.y + GORGE.ry + 24; y++) {
+      if (!inGorge(x, y)) { run = 0; continue; }
+      run++;
+      const wall = 30 + noise(x / 11, 3) * 16, dith = ((x + y) & 1) * 0.5;
+      let col;
+      if (run <= 2) col = hex('#d9b47a');
+      else if (run < wall) {
+        const band = ((run + noise(x / 26, y / 40) * 14) / 7) | 0, crack = hash((x / 3) | 0, band) > 0.86 ? 1 : 0;
+        col = hex(['#a8774a', '#8f613c', '#7a5133', '#62402c', '#4a3028', '#372430', '#2a1c30'][clamp(band + crack + (dith > 0.3 && run > wall - 8 ? 1 : 0), 0, 6)]);
+      } else col = hex(run < wall + 12 + dith * 8 ? '#1c1430' : noise(x / 30, y / 30) > 0.6 ? '#141030' : '#0e0a22');
+      if (!inGorge(x - 2, y) || !inGorge(x + 2, y) || !inGorge(x, y + 2)) col = hex(run < wall ? '#4a3028' : '#241a30');
+      const i = (y * WORLD_W + x) * 4; a[i] = col[0]; a[i + 1] = col[1]; a[i + 2] = col[2];
+    }
+  }
+  gc.putImageData(img, 0, 0);
+  // blades, clover, little flowers, pebbles
+  for (let i = 0; i < 26000; i++) {
+    const x = (R() * WORLD_W) | 0, y = (R() * WORLD_H) | 0, sf = surface(x, y);
+    if (inGorge(x, y) || inGorge(x, y + 3) || inGorge(x, y - 3)) continue;
+    if (sf === 'grass' && waterDepth(x, y) < -10 && pathDist(x, y) > 21) {
+      const k = R();
+      if (k < 0.8) { const col = R() < 0.5 ? '#2c6230' : '#7fcb50'; px(gc, x, y, 1, 3, col); px(gc, x - 2, y + 1, 1, 2, col); px(gc, x + 2, y + 1, 1, 2, col); }
+      else if (k < 0.9) { px(gc, x, y, 2, 2, '#7fd058'); px(gc, x + 3, y, 2, 2, '#7fd058'); px(gc, x + 1, y + 2, 2, 2, '#5fb046'); }
+      else { const col = ['#ffffff', '#ffe25a', '#ff8fc0', '#b9a0ff', '#ff7a5a'][(noise(x / 120, y / 120) * 9 | 0) % 5]; px(gc, x, y + 2, 1, 3, '#2c6230'); px(gc, x - 1, y, 3, 1, col); px(gc, x, y - 1, 1, 3, col); px(gc, x, y, 1, 1, '#ffd23a'); }
+    } else if (sf === 'dirt' && R() < 0.25) { px(gc, x, y, 3, 2, '#dcc08c'); px(gc, x, y + 2, 3, 1, '#7a5630'); }
+  }
+  // stone circle floor + camp floor
+  for (let r = 92; r > 0; r -= 1) for (let t = 0; t < TAU; t += 0.9 / r) { const x = Math.round(CIRCLE.x + Math.cos(t) * r), y = Math.round(CIRCLE.y + Math.sin(t) * r * 0.68); const s = hash((r / 13) | 0, (t * ((r / 13 | 0) + 2) * 3) | 0); if (r < 82 || hash(x, y) > 0.5) px(gc, x, y, 1, 1, r % 13 === 0 || r > 90 ? '#4d5a52' : s > 0.66 ? '#8e9a8c' : s > 0.33 ? '#7f8a80' : '#98a392'); }
+  for (let i = 0; i < 500; i++) { const x = CIRCLE.x + (R() - 0.5) * 170, y = CIRCLE.y + (R() - 0.5) * 115; if (Math.hypot(x - CIRCLE.x, (y - CIRCLE.y) / 0.68) < 90) px(gc, x | 0, y | 0, 2 + R() * 3 | 0, 2, '#5f9a48'); }
+  blob(gc, CAMP.x, CAMP.y, 62, 40, '#a87c48'); blob(gc, CAMP.x, CAMP.y, 52, 32, '#bd9259');
+  // bridge
+  for (let x = Math.round(BRIDGE.x0); x < BRIDGE.x1; x += 8) {
+    const y = BRIDGE.y - BRIDGE.half - 2, h = BRIDGE.half * 2 + 4;
+    px(gc, x, y + 5, 8, h, 'rgba(10,30,50,0.35)');
+    px(gc, x, y, 8, h, '#5a3a20'); px(gc, x + 1, y + 1, 6, h - 2, hash(x, 3) > 0.5 ? '#b07c44' : '#a06e3a'); px(gc, x + 1, y + 1, 6, 1, '#d09a5c'); px(gc, x + 3, y + 4, 1, 1, '#4a2e18'); px(gc, x + 3, y + h - 5, 1, 1, '#4a2e18');
+  }
+})();
+
+// ---------------------------------------------------------------- props (sprites are drawn once)
+function makeTree(kind, seed) {
+  const r = rng(seed), [top, t] = mk(80, 84), [trunk, k] = mk(40, 36);
+  px(k, 15, 4, 10, 28, '#6b4426'); px(k, 15, 4, 3, 28, '#8a5c34'); px(k, 22, 4, 3, 28, '#4c2e1a');
+  px(k, 12, 29, 16, 3, '#6b4426'); px(k, 9, 31, 6, 2, '#6b4426'); px(k, 25, 31, 6, 2, '#4c2e1a'); px(k, 18, 14, 2, 6, '#4c2e1a');
+  outline(trunk, '#24150e');
+  const pal = [['#1c4a2c', '#2b6b34', '#3f8c3a', '#63ad44', '#93cc52'], ['#163f36', '#1f5a46', '#2f7a50', '#4a9a58', '#78bd68'], ['#8a3a20', '#b85a22', '#dc8428', '#f2ac34', '#ffd458']][kind === 'autumn' ? 2 : kind === 'pine' ? 1 : 0];
+  if (kind === 'pine') {
+    for (let tier = 0; tier < 4; tier++) {
+      const base = 76 - tier * 17, half = 31 - tier * 6, hgt = 27;
+      for (let y = 0; y < hgt; y++) { const w = Math.round(half * (y / hgt)) + 1, jag = (y % 4 === 0 ? 2 : 0); px(t, 40 - w - jag, base - hgt + y, (w + jag) * 2, 1, pal[1]); px(t, 40 - w - jag, base - hgt + y, w, 1, pal[2]); if (y > hgt - 5) px(t, 40 - w, base - hgt + y, w * 2, 1, pal[0]); }
+      for (let i = 0; i < 26; i++) { const y = r() * (hgt - 6), w = half * (y / hgt); px(t, 40 - w + r() * w * 1.2 | 0, base - hgt + y | 0, 3, 1, r() < 0.5 ? pal[3] : pal[4]); }
+    }
+  } else {
+    const lumps = [[40, 46, 27], [24, 50, 17], [57, 50, 17], [31, 32, 18], [50, 30, 18], [40, 22, 15], [40, 58, 18]];
+    for (const [x, y, rad] of lumps) blob(t, x, y + 3, rad, rad * 0.9, pal[0]);
+    for (const [x, y, rad] of lumps) { blob(t, x - 1, y, rad - 2, rad * 0.9 - 2, pal[1]); blob(t, x - 4, y - 4, rad * 0.62, rad * 0.55, pal[2]); }
+    for (let i = 0; i < 230; i++) {      // leaf clusters, lighter toward the sun
+      const l = lumps[r() * lumps.length | 0], a = r() * TAU, d = Math.sqrt(r()) * l[2] * 0.95, x = l[0] + Math.cos(a) * d | 0, y = l[1] + Math.sin(a) * d * 0.9 | 0;
+      const light = ((40 - x) + (44 - y) * 1.4) / 40 + (r() - 0.5) * 0.7, col = light > 0.7 ? pal[4] : light > 0.15 ? pal[3] : light > -0.45 ? pal[2] : pal[0];
+      px(t, x, y, 3, 1, col); px(t, x + 1, y + 1, 3, 1, col); px(t, x + 1, y - 1, 1, 1, col);
+    }
+  }
+  outline(top, '#12281c');
+  return { trunk, top, kind, leaf: pal[3] };
+}
+const TREE_TYPES = [makeTree('oak', 3), makeTree('oak', 11), makeTree('pine', 5), makeTree('pine', 9), makeTree('autumn', 7), makeTree('oak', 29)];
+function makeProp(w, h, paint, ol) { const [cv, c] = mk(w, h); paint(c); return outline(cv, ol || OUT); }
+const ROCK = makeProp(30, 22, c => { blob(c, 15, 13, 12, 8, '#77828c'); blob(c, 13, 11, 9, 6, '#96a2aa'); blob(c, 11, 9, 4, 2.5, '#c0ccd0'); px(c, 17, 13, 1, 5, '#55606a'); blob(c, 8, 18, 5, 2.5, '#4f8a3c'); blob(c, 21, 7, 3, 1.6, '#63ad44'); }, '#242c34');
+const BUSH = makeProp(32, 26, c => { blob(c, 10, 16, 8, 7, '#2b6b34'); blob(c, 22, 16, 8, 7, '#2b6b34'); blob(c, 16, 12, 10, 9, '#3f8c3a'); blob(c, 13, 9, 5, 4, '#63ad44'); for (const [x, y] of [[9, 15], [20, 11], [23, 17], [15, 18]]) { px(c, x, y, 3, 3, '#e8405a'); px(c, x, y, 1, 1, '#ffb0b8'); } }, '#12281c');
+const SHROOM = makeProp(18, 18, c => { px(c, 7, 9, 5, 7, '#f0e6cc'); px(c, 10, 9, 2, 7, '#c8b894'); blob(c, 9.5, 8, 7, 5, '#e2463c'); px(c, 2, 8, 15, 2, '#b02c30'); px(c, 5, 5, 2, 2, '#fff'); px(c, 11, 4, 2, 2, '#fff'); px(c, 9, 7, 1, 1, '#fff'); });
+const STONE = makeProp(22, 46, c => { px(c, 4, 8, 14, 35, '#7c8880'); blob(c, 11, 9, 7, 6, '#7c8880'); px(c, 5, 6, 4, 36, '#9aa89c'); px(c, 14, 8, 4, 35, '#5c6862'); px(c, 4, 38, 14, 5, '#4f8a3c'); px(c, 6, 4, 8, 3, '#63ad44'); px(c, 9, 40, 3, 3, '#63ad44'); }, '#232e2a');
+const LOG = makeProp(48, 20, c => { px(c, 8, 5, 34, 11, '#6b4426'); px(c, 8, 5, 34, 3, '#8a5c34'); px(c, 8, 13, 34, 3, '#4c2e1a'); blob(c, 9, 10.5, 4.5, 6, '#d8b074'); blob(c, 9, 10.5, 2.5, 3.5, '#a87c48'); px(c, 22, 3, 8, 3, '#63ad44'); px(c, 34, 4, 5, 2, '#4f8a3c'); }, '#24150e');
+
+const POST = makeProp(22, 40, c => { blob(c, 11, 35, 8, 3.5, '#77828c'); px(c, 8, 11, 6, 25, '#8a5c34'); px(c, 8, 11, 2, 25, '#b07c44'); px(c, 12, 11, 2, 25, '#5a3a20'); px(c, 7, 17, 8, 3, '#d8c27e'); px(c, 7, 21, 8, 2, '#a8905a'); blob(c, 11, 8, 6.5, 6.5, '#ffc838'); blob(c, 11, 8, 2.8, 2.8, '#6b4426'); px(c, 7, 4, 3, 2, '#fff2a8'); }, OUT);
+const THORN = makeProp(32, 28, c => { blob(c, 10, 18, 9, 8, '#2a3a20'); blob(c, 22, 18, 9, 8, '#2a3a20'); blob(c, 16, 12, 11, 10, '#3c5428'); blob(c, 13, 10, 5, 4, '#57762f'); for (const [x, y] of [[6, 10], [12, 4], [22, 6], [27, 13], [16, 15], [9, 19], [23, 21]]) { px(c, x, y, 2, 2, '#e8dcb0'); px(c, x + 2, y - 2, 1, 2, '#e8dcb0'); } for (const [x, y] of [[18, 9], [11, 16], [24, 16]]) px(c, x, y, 2, 2, '#b04ac0'); }, '#160f20');
+const props = [];      // {x, y (feet), type, r (solid radius), ...}
+function freeSpot(x, y, pad) { return !special(x, y, pad + 12) && Math.hypot(x - 820, y - 650) > 60 && waterDepth(x, y) < -pad && pathDist(x, y) > 14 + pad && Math.hypot(x - CIRCLE.x, y - CIRCLE.y) > 105 + pad && Math.hypot(x - CAMP.x, y - CAMP.y) > 75 + pad && Math.hypot(x - 700, y - 690) > 60; }
+(function plant() {
+  const far = (x, y, d) => props.every(p => Math.hypot(p.x - x, p.y - y) > d);
+  // a thick wall of forest round the edge
+  for (let x = 10; x < WORLD_W; x += 34) for (const y of [44, 78, WORLD_H - 30, WORLD_H - 2]) { const X = x + (R() - 0.5) * 20, Y = y + (R() - 0.5) * 16; if (pathDist(X, Y) > 34 && waterDepth(X, Y) < -12 && !special(X, Y, 20)) props.push({ x: X, y: Y, type: 'tree', v: R() * 6 | 0, r: 8, ph: R() * TAU }); }
+  for (let y = 100; y < WORLD_H - 50; y += 34) for (const x of [24, 56, WORLD_W - 24, WORLD_W - 56]) { const X = x + (R() - 0.5) * 18, Y = y + (R() - 0.5) * 18; if (pathDist(X, Y) > 34 && waterDepth(X, Y) < -12 && !special(X, Y, 20)) props.push({ x: X, y: Y, type: 'tree', v: R() * 6 | 0, r: 8, ph: R() * TAU }); }
+  const scatter = (n, type, r, dist, pad, extra) => { for (let i = 0, tries = 0; i < n && tries < n * 40; tries++) { const x = 70 + R() * (WORLD_W - 140), y = 90 + R() * (WORLD_H - 130); if (!freeSpot(x, y, pad) || !far(x, y, dist)) continue; props.push(Object.assign({ x, y, type, r, ph: R() * TAU }, extra && extra(x, y))); i++; } };
+  scatter(210, 'tree', 8, 54, 26, (x, y) => ({ v: x > 1500 && y > 850 ? 4 : noise(x / 260, y / 260) > 0.56 ? 2 + (R() * 2 | 0) : [0, 1, 5, 0, 1, 4][R() * R() * 6 | 0] }));
+  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.35; props.push({ x: CIRCLE.x + Math.cos(a) * 80, y: CIRCLE.y + Math.sin(a) * 56, type: 'stone', r: 7, ph: a }); }
+  props.push({ x: CAMP.x, y: CAMP.y, type: 'fire', r: 9, ph: 0 }, { x: CAMP.x - 46, y: CAMP.y + 4, type: 'log', r: 0, ph: 0 }, { x: CAMP.x + 46, y: CAMP.y + 12, type: 'log', r: 0, ph: 0 });
+  // hook posts: across the gorge, on the pond island, along both river banks and out in the woods
+  const post = () => {};      // no grapple here, so no hook posts
+  for (const q of PILLARS) post(q.x, q.y);
+  post(GORGE.x + 30, GORGE.y - 4); post(ISLE.x, ISLE.y); post(HEDGE.x, HEDGE.y);
+  for (const q of [[760, 596], [938, 624], [756, 420], [1176, 452], [900, 302], [700, 990], [360, 990]]) post(q[0], q[1]);
+  for (const y of [430, 1030, 1180]) { post(riverX(y) - 78, y); post(riverX(y) + 78, y + 6); }
+  for (let i = 0; i < 20; i++) { const a = i / 20 * TAU; props.push({ x: HEDGE.x + Math.cos(a) * HEDGE.r, y: HEDGE.y + Math.sin(a) * HEDGE.r * 0.82, type: 'thorn', r: 10, ph: a }); }
+  scatter(55, 'rock', 10, 30, 12); scatter(80, 'bush', 9, 26, 12); scatter(70, 'shroom', 0, 18, 8);
+})();
+
+const tufts = [];      // tall grass that bends out of your way
+(function sow() {
+  const patch = (cx, cy, rad, n) => { for (let i = 0; i < n; i++) { const a = R() * TAU, d = Math.sqrt(R()) * rad, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.7; if (!inGorge(x, y) && !inGorge(x, y + 6) && Math.hypot(x - HEDGE.x, y - HEDGE.y) > HEDGE.r - 6 && waterDepth(x, y) < -6 && pathDist(x, y) > 20 && Math.hypot(x - CIRCLE.x, (y - CIRCLE.y) / 0.68) > 100 && Math.hypot(x - CAMP.x, (y - CAMP.y) / 0.65) > 66 && x > 20 && x < WORLD_W - 20) tufts.push({ x: Math.round(x), y: Math.round(y), bend: 0, vel: 0, ph: R() * TAU, h: 9 + (R() * 6 | 0), c: R() * 3 | 0, fl: R() < 0.06 }); } };
+  patch(800, 610, 75, 190); patch(610, 780, 65, 150); patch(1080, 830, 90, 220);
+  for (let i = 0; i < 75; i++) patch(80 + R() * (WORLD_W - 160), 100 + R() * (WORLD_H - 160), 24 + R() * 55, 30 + R() * 80 | 0);
+})();
+const TUFT_COL = [['#2b6b34', '#4f9c3e', '#8fd456'], ['#255c34', '#43903c', '#74c04c'], ['#38702e', '#66a838', '#b4dc5a']];
+
+// ---------------------------------------------------------------- critters and particles
+const butterflies = [], birds = [], bunnies = [], flies = [], parts = [], prints = [];
+for (let i = 0; i < 38; i++) { const x = i < 7 ? 620 + R() * 320 : 80 + R() * 1750, y = i < 7 ? 590 + R() * 220 : 100 + R() * 1250; butterflies.push({ x, y, hx: x, hy: y, vx: 0, vy: 0, ph: R() * TAU, col: ['#ffd23a', '#ff7ab8', '#7ad8ff', '#ffffff', '#ff8a3a'][R() * 5 | 0] }); }
+function flock(cx, cy) { for (let i = 0; i < 4; i++) birds.push({ x: cx + rand(-24, 24), y: cy + rand(-14, 14), hx: cx, hy: cy, z: 0, vx: 0, vy: 0, fly: 0, ph: rand(0, TAU), face: Math.random() < 0.5 ? -1 : 1, col: Math.random() < 0.5 ? '#6a8ae8' : '#d8563c' }); }
+flock(855, 700); flock(470, 660); flock(1050, 1000); flock(1560, 640); flock(620, 420); flock(1000, 320);
+for (const [x, y] of [[620, 620], [1100, 560], [330, 520], [1600, 900], [760, 940], [1050, 1250]]) bunnies.push({ x, y, z: 0, t: 0, dur: 0, fx: x, fy: y, tx: x, ty: y, wait: R() * 2, face: 1 });
+for (let i = 0; i < 60; i++) { const near = i % 2 ? CIRCLE : { x: POND.x, y: POND.y }; flies.push({ x: near.x + (R() - 0.5) * 320, y: near.y + (R() - 0.5) * 220, ph: R() * TAU }); }
+function part(p) { if (parts.length < 500) parts.push(Object.assign({ vx: 0, vy: 0, g: 0, life: 0.5, max: 0, size: 1, z: 0 }, p)), parts[parts.length - 1].max = parts[parts.length - 1].life; }
+
+// ---------------------------------------------------------------- sound (all made in code)
+let AC = null, master, muted = false, noiseBuf, windGain, waterGain, chirpT = 2;
+function audioStart() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+  AC = new Ctx(); master = AC.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(AC.destination);
+  noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const loop = (type, freq) => { const s = AC.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; const gn = AC.createGain(); gn.gain.value = 0; s.connect(f); f.connect(gn); gn.connect(master); s.start(); return gn; };
+  windGain = loop('lowpass', 420); waterGain = loop('bandpass', 900);
+}
+function hiss(freq, q, vol, len, type) {
+  if (!AC) return;
+  const s = AC.createBufferSource(); s.buffer = noiseBuf; const f = AC.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  const gn = AC.createGain(), t = AC.currentTime; gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.001, t + len);
+  s.connect(f); f.connect(gn); gn.connect(master); s.start(t, Math.random(), len);
+}
+function tone(f0, f1, len, vol, type, delay) {
+  if (!AC) return;
+  const o = AC.createOscillator(), gn = AC.createGain(), t = AC.currentTime + (delay || 0); o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+  gn.gain.setValueAtTime(0.001, t); gn.gain.linearRampToValueAtTime(vol, t + 0.015); gn.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(gn); gn.connect(master); o.start(t); o.stop(t + len + 0.02);
+}
+const STEP = { grass: () => hiss(rand(2400, 3400), 0.8, 0.16, 0.09), dirt: () => hiss(rand(650, 900), 1.2, 0.28, 0.07), wood: () => { tone(rand(170, 210), 90, 0.09, 0.22, 'triangle'); hiss(1500, 2, 0.08, 0.04); }, water: () => hiss(rand(900, 1700), 0.7, 0.35, 0.2) };
+
+// ---------------------------------------------------------------- input
+const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+let touch = false, rollAsked = false, moved = 0;
+addEventListener('keydown', e => { audioStart(); keys[e.code] = true; if (e.code === 'Space' && !e.repeat) rollAsked = true; if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) fireAsked = {}; if (e.code === 'KeyM') { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; } if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; joy.id = null; joy.dx = joy.dy = 0; });
+const rollBtn = () => ({ x: innerWidth - 60, y: innerHeight - 180, r: 34 });
+const grabBtn = () => ({ x: innerWidth - 72, y: innerHeight - 86, r: 46 });
+screenCv.addEventListener('pointerdown', e => {
+  audioStart(); if (e.pointerType === 'touch') touch = true;
+  const hit = b => Math.hypot(e.clientX - b.x, e.clientY - b.y) < b.r + 10;
+  if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = T; const cam = camera(); fireAsked = { p: pickTarget(cam.x + e.clientX * DPR / S, cam.y + e.clientY * DPR / S, true) || target }; return; }
+  if (hit(rollBtn())) { rollAsked = true; return; }
+  { const cam = camera(), p = pickTarget(cam.x + e.clientX * DPR / S, cam.y + e.clientY * DPR / S, true); if (p && p.type === 'post') { fireAsked = { p }; return; } }      // tap a post to hook it
+  if (joy.id === null) { joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.dx = joy.dy = 0; }
+});
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = T; } if (e.pointerId !== joy.id) return; let dx = (e.clientX - joy.ox) / 60, dy = (e.clientY - joy.oy) / 60; const l = Math.hypot(dx, dy); if (l > 1.4) { joy.ox += (dx - dx / l * 1.4) * 60; joy.oy += (dy - dy / l * 1.4) * 60; dx *= 1.4 / l; dy *= 1.4 / l; } joy.dx = dx; joy.dy = dy; });
+const joyEnd = e => { if (e.pointerId === joy.id) { joy.id = null; joy.dx = joy.dy = 0; } };
+addEventListener('pointerup', joyEnd); addEventListener('pointercancel', joyEnd);
+
+// ---------------------------------------------------------------- hero movement
+const hero = { z: 0, hook: null, land: 0, x: 820, y: 655, vx: 0, vy: 0, dir: 'down', flip: false, anim: 0, step: 0, idle: 0, roll: 0, rx: 0, ry: 1, cool: 0, wet: false };
+const look = { x: 0, y: 0 };
+const nearby = [];
+function blocked(x, y) {
+  if (x < 14 || y < 20 || x > WORLD_W - 14 || y > WORLD_H - 6) return true;
+  if (waterDepth(x, y) > 34 && !onBridge(x, y)) return true;      // too deep
+  if (inGorge(x, y) || inGorge(x, y - 3)) return true;
+  if (Math.abs(y - BRIDGE.y) >= BRIDGE.half && Math.abs(y - BRIDGE.y) < BRIDGE.half + 6 && x > BRIDGE.x0 + 6 && x < BRIDGE.x1 - 6) return true;      // bridge rails
+  for (const p of props) if (p.r && Math.abs(p.x - x) < 24 && Math.abs(p.y - y) < 24 && Math.hypot(p.x - x, (p.y - 2 - y) * 1.35) < p.r + 6) return true;
+  return false;
+}
+// ---- grapple
+const RANGE = 215, mouse = { x: 0, y: 0, used: -99 };
+let target = null, shake = 0, fireAsked = null;
+const HOOKABLE = { post: 46 - 12, tree: 26, rock: 8, stone: 24 };      // how high up the rope catches
+const camera = () => ({ x: clamp(Math.round(hero.x) + Math.round(look.x) - (W >> 1), 0, Math.max(0, WORLD_W - W)), y: clamp(Math.round(hero.y) - 14 + Math.round(look.y) - (H >> 1), 0, Math.max(0, WORLD_H - H)) });
+function landingFor(p) {
+  const base = p.type === 'post' ? Math.PI / 2 : Math.atan2(hero.y - p.y, hero.x - p.x);
+  for (const d of [11, p.r + 9, p.r + 15]) for (let i = 0; i < 16; i++) {
+    const a = base + (i & 1 ? -1 : 1) * Math.ceil(i / 2) * TAU / 16, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+    if (!blocked(x, y)) return { x, y };
+  }
+  return null;
+}
+const reachable = p => HOOKABLE[p.type] && Math.hypot(p.x - hero.x, p.y - hero.y) < RANGE && Math.hypot(p.x - hero.x, p.y - hero.y) > 22;
+// what the hook would catch: under the mouse, or else straight ahead (posts win)
+function pickTarget(ax, ay, pointing) {
+  return null;      // nothing to grab: this version only walks and rolls
+  let best = null, score = 1e9;
+  for (const p of props) {
+    if (!reachable(p)) continue;
+    let s;
+    if (pointing) { s = Math.hypot(p.x - ax, p.y - HOOKABLE[p.type] * 0.6 - ay); if (s > 46) continue; }
+    else {
+      const dx = p.x - hero.x, dy = p.y - hero.y, d = Math.hypot(dx, dy), off = Math.acos(clamp((dx * ax + dy * ay) / d, -1, 1));
+      if (off > 0.95) continue; s = off * 160 + d * 0.25;
+    }
+    if (p.type !== 'post') s += pointing ? 14 : 55;
+    if (s < score && landingFor(p)) { score = s; best = p; }
+  }
+  return best;
+}
+function fireHook(p) {
+  return;      // grapple removed
+  const h = hero;
+  if (h.hook || h.roll > 0) return;
+  const dx = h.dir === 'side' ? (h.flip ? -1 : 1) : 0, dy = h.dir === 'down' ? 1 : h.dir === 'up' ? -1 : 0;
+  const to = p ? { x: p.x, y: p.y, z: HOOKABLE[p.type] } : { x: h.x + dx * 110, y: h.y + dy * 110, z: 10 };
+  const ax = to.x - h.x, ay = to.y - h.y;
+  if (Math.abs(ax) > Math.abs(ay) * 0.85) { h.dir = 'side'; h.flip = ax < 0; } else h.dir = ay < 0 ? 'up' : 'down';
+  h.hook = { p, to, land: p && landingFor(p), state: 'shoot', t: 0, len: Math.hypot(ax, ay) };
+  moved += 0.2; tone(380, 1500, 0.12, 0.12, 'square'); hiss(2600, 1, 0.18, 0.14);
+}
+function stepHook(dt) {
+  const h = hero, k = h.hook; k.t += dt;
+  if (k.state === 'shoot') {
+    const u = k.t * 1100 / Math.max(40, k.len);
+    if (u >= 1) {
+      if (!k.land) { k.state = 'back'; k.t = 0; return; }
+      k.state = 'pull'; k.t = 0; k.fx = h.x; k.fy = h.y; k.dist = Math.hypot(k.land.x - h.x, k.land.y - h.y); k.dur = 0.14 + k.dist / 460;
+      tone(1800, 900, 0.09, 0.14, 'triangle'); hiss(500, 0.5, 0.3, k.dur);
+      for (let i = 0; i < 8; i++) part({ x: k.to.x, y: k.to.y, z: k.to.z, vz: rand(-20, 60), vx: rand(-60, 60), g: 150, life: 0.35, col: i & 1 ? '#fff2a8' : '#ffffff', size: 2 });
+    }
+  } else if (k.state === 'back') { if (k.t * 1100 / Math.max(40, k.len) >= 1) h.hook = null; }
+  else {
+    const u = Math.min(1, k.t / k.dur), e = u * u * (2.2 - 1.2 * u);      // slow start, fast finish
+    h.x = lerp(k.fx, k.land.x, e); h.y = lerp(k.fy, k.land.y, e);
+    h.z = Math.sin(u * Math.PI) * clamp(k.dist * 0.2, 12, 34);
+    if (Math.random() < dt * 40) part({ x: h.x + rand(-5, 5), y: h.y, z: h.z + rand(4, 14), life: 0.25, col: '#ffffff' });
+    if (u >= 1) {
+      h.hook = null; h.z = 0; h.vx = h.vy = 0; h.land = 0.16; shake = 0.18;
+      const wet = surface(h.x, h.y) === 'water';
+      (STEP[surface(h.x, h.y)] || STEP.grass)(); tone(150, 60, 0.14, 0.3, 'sine');
+      for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; part({ x: h.x, y: h.y, vx: Math.cos(a) * 55, vy: Math.sin(a) * 26, life: rand(0.2, 0.45), col: wet ? '#e0fcff' : '#e4d8b0', size: 2 }); }
+    }
+  }
+}
+function update(dt) {
+  T += dt;
+  let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iy = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+  let run = !!(keys.ShiftLeft || keys.ShiftRight);
+  if (joy.id !== null && Math.hypot(joy.dx, joy.dy) > 0.2) { ix = joy.dx; iy = joy.dy; run = Math.hypot(ix, iy) > 1.15; }
+  const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; }
+  const h = hero, surf = surface(h.x, h.y), wet = surf === 'water';
+  h.cool -= dt; h.land -= dt; shake -= dt;
+  if (h.hook) { ix = iy = 0; rollAsked = false; }
+  // aim: the mouse if you are using it, otherwise the way you walk or face
+  if (!h.hook) {
+    const cam = camera(), pointing = T - mouse.used < 4;
+    if (pointing) target = pickTarget(cam.x + mouse.x * DPR / S, cam.y + mouse.y * DPR / S, true);
+    else { const l = Math.hypot(ix, iy); target = pickTarget(l > 0.1 ? ix / l : h.dir === 'side' ? (h.flip ? -1 : 1) : 0, l > 0.1 ? iy / l : h.dir === 'down' ? 1 : h.dir === 'up' ? -1 : 0, false); }
+  }
+  if (fireAsked) { fireHook(fireAsked.p !== undefined ? fireAsked.p : target); fireAsked = null; }
+  if (rollAsked && h.roll <= 0 && h.cool <= 0) {
+    const l = Math.hypot(ix, iy);
+    h.rx = l > 0.1 ? ix / l : h.dir === 'side' ? (h.flip ? -1 : 1) : 0; h.ry = l > 0.1 ? iy / l : h.dir === 'down' ? 1 : h.dir === 'up' ? -1 : 0;
+    h.roll = 0.34; h.cool = 0.5; hiss(700, 0.6, 0.25, 0.25);
+    for (let i = 0; i < 10; i++) part({ x: h.x + rand(-6, 6), y: h.y + rand(-2, 2), vx: rand(-30, 30) - h.rx * 40, vy: rand(-20, 5) - h.ry * 30, life: rand(0.25, 0.55), col: wet ? '#d8f8ff' : surf === 'grass' ? '#c8f080' : '#e8d0a0', size: 2 });
+  }
+  rollAsked = false;
+  const top = (run ? 128 : 76) * (wet ? 0.6 : 1);
+  if (h.roll > 0) { h.roll -= dt; h.vx = h.rx * 190 * (wet ? 0.6 : 1); h.vy = h.ry * 190 * (wet ? 0.6 : 1); }
+  else { const k = 1 - Math.exp(-dt * 14); h.vx += (ix * top - h.vx) * k; h.vy += (iy * top - h.vy) * k; }
+  // move, sliding round things
+  if (h.hook) { h.vx = h.vy = 0; }
+  const nx = h.x + h.vx * dt, ny = h.y + h.vy * dt, ox = h.x, oy = h.y;
+  if (!blocked(nx, h.y)) h.x = nx; else if (Math.abs(h.vy) < 5 && !blocked(h.x, h.y - 60 * dt)) h.y -= 40 * dt; else if (Math.abs(h.vy) < 5 && !blocked(h.x, h.y + 60 * dt)) h.y += 40 * dt;
+  if (!blocked(h.x, ny)) h.y = ny; else if (Math.abs(h.vx) < 5) { if (!blocked(h.x - 60 * dt, h.y)) h.x -= 40 * dt; else if (!blocked(h.x + 60 * dt, h.y)) h.x += 40 * dt; }
+  const sp = Math.hypot(h.x - ox, h.y - oy) / Math.max(dt, 0.001), going = sp > 12;
+  if (h.hook) stepHook(dt);
+  if (Math.hypot(ix, iy) > 0.1) {
+    if (Math.abs(ix) > Math.abs(iy) * 0.85) { h.dir = 'side'; h.flip = ix < 0; } else { h.dir = iy < 0 ? 'up' : 'down'; }
+  }
+  h.running = going && sp > 98; h.going = going;
+  if (going) {
+    h.idle = 0; moved += dt;
+    const before = Math.floor(h.anim / 4);
+    h.anim = (h.anim + dt * (h.running ? 17 : 11)) % 8;
+    if (Math.floor(h.anim / 4) !== before && h.roll <= 0) {      // a foot lands
+      STEP[surf]();
+      if (surf === 'dirt' || h.running) for (let i = 0; i < 5; i++) part({ x: h.x + rand(-5, 5), y: h.y, vx: rand(-14, 14) - h.vx * 0.15, vy: rand(-16, -2), life: rand(0.25, 0.5), col: surf === 'dirt' ? '#e4cc9a' : surf === 'wood' ? '#c8a070' : '#a8e060', size: 2 });
+      if (surf === 'dirt') prints.push({ x: h.x + (before ? -3 : 3), y: h.y, life: 6 });
+      if (wet) { part({ x: h.x, y: h.y - 1, ring: 1, life: 0.7 }); for (let i = 0; i < 9; i++) part({ x: h.x + rand(-6, 6), y: h.y, vx: rand(-30, 30), vy: rand(-8, 8), z: 1, vz: rand(30, 80), g: 240, life: 0.5, col: '#e0fcff' }); }
+    }
+  } else {
+    h.idle += dt; h.anim = 0;
+    if (wet && Math.random() < dt * 1.5) part({ x: h.x, y: h.y - 1, ring: 1, life: 0.9 });
+  }
+  if (wet && !h.wet && !h.z) { STEP.water(); for (let i = 0; i < 18; i++) part({ x: h.x + rand(-8, 8), y: h.y, vx: rand(-45, 45), vy: rand(-15, 15), z: 1, vz: rand(50, 110), g: 260, life: 0.6, col: '#ffffff' }); }
+  h.wet = wet;
+
+  const k = 1 - Math.exp(-dt * 2.6);
+  const lx = h.hook && h.hook.p ? (h.hook.to.x - h.x) * 0.35 : h.vx * 0.42, ly = h.hook && h.hook.p ? (h.hook.to.y - h.y) * 0.3 : h.vy * 0.3;
+  look.x += (lx - look.x) * k; look.y += (ly - look.y) * k;
+
+  // grass bends away from you and springs back
+  for (const t of tufts) {
+    const dx = t.x - h.x, dy = t.y - h.y;
+    if (Math.abs(dx) < 16 && Math.abs(dy) < 11) {
+      const push = (dx >= 0 ? 1 : -1) * (7 - Math.abs(dx) * 0.3);
+      t.vel += (push - t.bend) * 30 * dt * 4;
+      if (going && Math.random() < dt * 0.9) part({ x: t.x, y: t.y - 6, vx: rand(-25, 25), vy: rand(-30, -8), g: 60, life: rand(0.4, 0.9), col: TUFT_COL[t.c][2], size: 1 });
+    } else if (!t.bend && !t.vel) continue;
+    t.vel += -t.bend * 90 * dt; t.vel *= Math.exp(-dt * 6); t.bend = clamp(t.bend + t.vel * dt, -8, 8);
+    if (Math.abs(t.bend) < 0.05 && Math.abs(t.vel) < 0.3) t.bend = t.vel = 0;
+  }
+  // butterflies drift about and flee
+  for (const b of butterflies) {
+    const dx = b.x - h.x, dy = b.y - h.y, d = Math.hypot(dx, dy);
+    b.vx += Math.cos(T * 1.3 + b.ph) * 60 * dt + (b.hx - b.x) * 0.25 * dt; b.vy += Math.sin(T * 1.9 + b.ph * 2) * 60 * dt + (b.hy - b.y) * 0.25 * dt;
+    if (d < 42 && going) { b.vx += dx / (d + 1) * 420 * dt; b.vy += dy / (d + 1) * 420 * dt; }
+    b.vx *= Math.exp(-dt * 1.6); b.vy *= Math.exp(-dt * 1.6); b.x += b.vx * dt; b.y += b.vy * dt;
+  }
+  // birds peck, then burst into the air
+  for (const b of birds) {
+    const d = Math.hypot(b.x - h.x, b.y - h.y);
+    if (!b.fly && d < (h.running ? 80 : 52)) {
+      b.fly = 0.001; const a = Math.atan2(b.y - h.y, b.x - h.x) + rand(-0.6, 0.6); b.vx = Math.cos(a) * rand(80, 130); b.vy = Math.sin(a) * rand(30, 60) - 20; b.face = b.vx < 0 ? -1 : 1;
+      hiss(1800, 0.5, 0.14, 0.3); tone(rand(2200, 3000), rand(3200, 4000), 0.08, 0.06);
+      for (let i = 0; i < 3; i++) part({ x: b.x, y: b.y - 4, vx: rand(-20, 20), vy: rand(-20, 10), g: 30, life: 1.1, col: b.col, size: 1 });
+    }
+    if (b.fly) { b.fly += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += (55 + b.fly * 30) * dt; if (b.fly > 7 && Math.hypot(b.hx - h.x, b.hy - h.y) > 420) { b.fly = 0; b.z = 0; b.x = b.hx + rand(-24, 24); b.y = b.hy + rand(-14, 14); } }
+    else if (Math.random() < dt * 0.3) { b.face *= -1; b.x += b.face * 3; }
+  }
+  // rabbits hop away
+  for (const b of bunnies) {
+    const d = Math.hypot(b.x - h.x, b.y - h.y), scared = d < 85;
+    if (b.dur) { b.t += dt; const u = Math.min(1, b.t / b.dur); b.x = lerp(b.fx, b.tx, u); b.y = lerp(b.fy, b.ty, u); b.z = Math.sin(u * Math.PI) * 11; if (u >= 1) { b.dur = 0; b.z = 0; b.wait = scared ? 0.03 : rand(1, 3); } }
+    else if ((b.wait -= dt) <= 0 || (scared && b.wait > 0.1)) {
+      for (let tries = 0; tries < 8; tries++) {
+        const a = (scared ? Math.atan2(b.y - h.y, b.x - h.x) + rand(-0.4, 0.4) * (1 + tries) : rand(0, TAU)), len = scared ? rand(34, 52) : rand(12, 24), tx = b.x + Math.cos(a) * len, ty = b.y + Math.sin(a) * len;
+        if (!blocked(tx, ty) && waterDepth(tx, ty) < -6) { b.fx = b.x; b.fy = b.y; b.tx = tx; b.ty = ty; b.t = 0; b.dur = scared ? 0.22 : 0.34; b.face = tx < b.x ? -1 : 1; if (scared) hiss(1600, 1, 0.07, 0.06); break; }
+      }
+      if (!b.dur) b.wait = 0.5;
+    }
+  }
+  for (const f of flies) { f.x += Math.cos(T * 0.7 + f.ph) * 8 * dt; f.y += Math.sin(T * 0.9 + f.ph * 3) * 8 * dt; }
+  // leaves falling from nearby trees, smoke and sparks from the fire
+  if (Math.random() < dt * 7) {
+    const trees = nearby.filter(p => p.type === 'tree');
+    if (trees.length) { const p = trees[Math.random() * trees.length | 0], tt = TREE_TYPES[p.v]; if (tt.kind !== 'pine') part({ x: p.x + rand(-24, 24), y: p.y, z: rand(30, 62), vz: -14, leaf: rand(0, TAU), life: 4.5, col: tt.kind === 'autumn' ? tt.leaf : '#8fd456' }); }
+  }
+  if (Math.random() < dt * 14) part({ x: CAMP.x + rand(-4, 4), y: CAMP.y, z: 10, vz: rand(18, 38), vx: rand(-6, 6), life: rand(0.5, 1.2), col: Math.random() < 0.5 ? '#ffd23a' : '#ff8a2a' });
+  if (Math.random() < dt * 4) part({ x: CAMP.x, y: CAMP.y, z: 18, vz: 16, vx: rand(2, 10), life: 2.6, col: '#b8c0c0', smoke: 1 });
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life -= dt;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    if (p.leaf !== undefined) { if (p.z > 0) { p.z += p.vz * dt; p.x += (Math.sin(T * 3 + p.leaf) * 18 + 7) * dt; } continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; if (p.vz !== undefined) { p.vz -= p.g * dt; p.z += p.vz * dt; if (p.z < 0) p.life = 0; } else p.vy += p.g * dt;
+  }
+  for (let i = prints.length - 1; i >= 0; i--) if ((prints[i].life -= dt) <= 0) prints.splice(i, 1);
+  // sounds of the forest
+  if (AC) {
+    windGain.gain.value = 0.05 + Math.sin(T * 0.23) * 0.02;
+    const wd = Math.min(Math.abs(h.x - riverX(h.y)), Math.hypot(h.x - POND.x, h.y - POND.y));
+    waterGain.gain.value = clamp(1 - wd / 320, 0, 1) * 0.11;
+    if ((chirpT -= dt) <= 0) { chirpT = rand(1.2, 5); const f = rand(2000, 3800), n = 1 + Math.random() * 4 | 0; for (let i = 0; i < n; i++) tone(f * rand(0.9, 1.1), f * rand(1.1, 1.5), rand(0.05, 0.11), 0.035, 'sine', i * 0.12); }
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+function shadow(x, y, rx, ry, a) { blob(g, x, y, rx, ry, 'rgba(12,30,30,' + (a || 0.3) + ')'); }
+function drawHero(X, Y) {
+  const h = hero, set = FR[h.dir];
+  let img;
+  if (h.going) img = (h.running ? set.run : set.walk)[Math.floor(h.anim) % 8];
+  else { const i = Math.floor(T * 3.2) % 4; img = (h.idle > 1 && (T % 3.4) < 0.14 ? set.blink : set.idle)[i]; }
+  const high = h.z > 0, wet = h.wet && !high;
+  if (high) { if (!inGorge(h.x, h.y)) shadow(X, Y, 9 - h.z * 0.08, 3.5 - h.z * 0.03, 0.3); }
+  else if (!wet) shadow(X, Y, 9, 3.5, 0.34);
+  if (high) Y -= Math.round(h.z);
+  if (high) img = set.run[2];
+  g.save();
+  const sink = wet ? 4 : 0;
+  if (wet) { g.beginPath(); g.rect(X - 30, Y - 50, 60, 50); g.clip(); }
+  if (h.roll > 0) {
+    const turns = Math.floor((1 - h.roll / 0.34) * 8) / 8 * TAU * (h.rx < 0 ? -1 : 1);
+    g.translate(X, Y - 11 + sink - Math.sin((1 - h.roll / 0.34) * Math.PI) * 7); g.rotate(turns); if (h.flip) g.scale(-1, 1); g.drawImage(img, -18, -19);
+  } else { g.translate(X, Y + sink); if (h.dir === 'side' && h.flip) g.scale(-1, 1); if (h.land > 0) g.scale(1.18, 0.82); g.drawImage(img, -18, -31); }
+  g.restore();
+  if (wet) { const w = 11 + Math.round(Math.sin(T * 8)); px(g, X - w, Y - 1, w * 2, 1, '#e0fcff'); px(g, X - w + 3, Y + 1, w * 2 - 6, 1, '#9ce4e8'); }
+}
+function drawTree(p, X, Y) {
+  const tt = TREE_TYPES[p.v];
+  shadow(X + 5, Y - 1, 22, 8, 0.28);
+  g.drawImage(tt.trunk, X - 20, Y - 32);
+  const behind = hero.y < p.y && hero.y > p.y - 82 && Math.abs(hero.x - p.x) < 32;
+  p.fade = lerp(p.fade === undefined ? 1 : p.fade, behind ? 0.42 : 1, 0.14);
+  g.globalAlpha = p.fade;
+  // the canopy sways: higher slices move more
+  const gust = Math.sin(T * 1.3 + p.x * 0.012 + p.ph * 0.3) + Math.sin(T * 2.9 + p.ph) * 0.35;
+  for (let s = 0; s < 4; s++) g.drawImage(tt.top, 0, s * 21, 80, 21, X - 40 + Math.round(gust * (3 - s) * 0.6), Y - 96 + s * 21 + 4, 80, 21);
+  g.globalAlpha = 1;
+}
+function drawProp(p, X, Y) {
+  switch (p.type) {
+    case 'tree': drawTree(p, X, Y); break;
+    case 'thorn': shadow(X + 2, Y, 13, 4.5); g.drawImage(THORN, X - 16, Y - 23); break;
+    case 'post': {
+      shadow(X + 2, Y, 9, 3.5); g.drawImage(POST, X - 11, Y - 37);
+      const by = Math.round(Math.sin(T * 4 + p.ph) * 2);
+      px(g, X - 2, Y - 46 + by, 5, 1, OUT); px(g, X - 1, Y - 45 + by, 3, 2, '#8ffff0'); px(g, X, Y - 43 + by, 1, 1, '#8ffff0');
+      break; }
+    case 'rock': shadow(X + 2, Y, 13, 5); g.drawImage(ROCK, X - 15, Y - 18); break;
+    case 'bush': { shadow(X + 2, Y, 13, 4.5); const s = Math.hypot(hero.x - p.x, hero.y - p.y) < 20 && hero.going ? Math.round(Math.sin(T * 30)) : 0; g.drawImage(BUSH, X - 16 + s, Y - 22); break; }
+    case 'shroom': shadow(X, Y, 7, 2.5); g.drawImage(SHROOM, X - 9, Y - 15); break;
+    case 'log': shadow(X, Y, 22, 5); g.drawImage(LOG, X - 24, Y - 15); break;
+    case 'stone': {
+      shadow(X + 4, Y, 12, 4); g.drawImage(STONE, X - 11, Y - 42);
+      const lit = p.lit || 0;
+      if (lit > 0.02) { g.globalAlpha = lit; const col = '#8ffff0'; px(g, X - 2, Y - 31, 4, 2, col); px(g, X - 1, Y - 29, 2, 9, col); px(g, X - 3, Y - 24, 6, 2, col); px(g, X - 3, Y - 17, 2, 2, col); px(g, X + 1, Y - 17, 2, 2, col); g.globalAlpha = 1; }
+      break; }
+    case 'fire': {
+      for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; px(g, X + Math.round(Math.cos(a) * 11) - 2, Y + Math.round(Math.sin(a) * 6) - 2, 5, 4, '#2b343a'); px(g, X + Math.round(Math.cos(a) * 11) - 1, Y + Math.round(Math.sin(a) * 6) - 2, 3, 2, '#8c989e'); }
+      px(g, X - 9, Y - 3, 18, 3, '#4c2e1a'); px(g, X - 3, Y - 7, 3, 10, '#6b4426');
+      for (let i = -2; i <= 2; i++) { const hh = Math.round(15 - Math.abs(i) * 4 + Math.sin(T * 13 + i * 2.1) * 3); px(g, X + i * 3 - 2, Y - 3 - hh, 4, hh, '#ff6a2a'); px(g, X + i * 3 - 1, Y - 3 - (hh * 0.65 | 0), 3, hh * 0.65 | 0, '#ffc02a'); if (!i) px(g, X - 1, Y - 3 - (hh * 0.35 | 0), 2, hh * 0.35 | 0, '#fff6b0'); }
+      break; }
+  }
+}
+function drawTuft(t, X, Y) {
+  const c = TUFT_COL[t.c], wind = Math.sin(T * 2.1 + t.x * 0.035 + t.y * 0.01) * 1.3 + Math.sin(T * 5 + t.ph) * 0.35, lean = t.bend + wind;
+  for (let i = -1; i <= 1; i++) {
+    const hh = t.h - Math.abs(i) * 3, bx = X + i * 3;
+    for (let s = 0; s < 3; s++) { const off = Math.round((lean + i * 1.5) * (s + 1) * (s + 1) / 9), y0 = Y - Math.round(hh * (s + 1) / 3), len = Math.ceil(hh / 3); px(g, bx + off - (s === 0 ? 1 : 0), y0, s === 0 ? 3 : s === 1 ? 2 : 1, len, c[s]); }
+  }
+  if (t.fl) { const off = Math.round(lean); px(g, X + off - 1, Y - t.h - 2, 3, 3, '#ffffff'); px(g, X + off, Y - t.h - 1, 1, 1, '#ffd23a'); }
+}
+// soft cloud shadows that drift over everything
+const [clouds, cc] = mk(128, 128);
+(function () { const im = cc.createImageData(128, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const s = (X, Y) => noise(X / 22, Y / 22) * 0.7 + noise(X / 9 + 40, Y / 9) * 0.3, u = x / 128, v = y / 128; const n = lerp(lerp(s(x, y), s(x - 128, y), u), lerp(s(x, y - 128), s(x - 128, y - 128), u), v); const i = (y * 128 + x) * 4; im.data[i] = 14; im.data[i + 1] = 34; im.data[i + 2] = 70; im.data[i + 3] = clamp((n - 0.5) * 420, 0, 62); } cc.putImageData(im, 0, 0); })();
+const glow = (col, r) => { const [cv, c] = mk(r * 2, r * 2), gr = c.createRadialGradient(r, r, 0, r, r, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, r * 2, r * 2); return cv; };
+const GLOW_FIRE = glow('rgba(255,150,50,0.42)', 70), GLOW_FLY = glow('rgba(190,255,110,0.55)', 7), GLOW_RUNE = glow('rgba(110,255,230,0.4)', 90);
+let vignette = null;
+
+// a chunky pixel rope with a dark edge, from the hero's hand to the hook
+function drawRope(camX, camY) {
+  const h = hero, k = h.hook; if (!k) return;
+  const x0 = h.x - camX, y0 = h.y - 11 - h.z - camY;
+  let u = 1; if (k.state === 'shoot') u = Math.min(1, k.t * 1100 / Math.max(40, k.len)); else if (k.state === 'back') u = Math.max(0, 1 - k.t * 1100 / Math.max(40, k.len));
+  const x1 = lerp(x0, k.to.x - camX, u), y1 = lerp(y0, k.to.y - k.to.z - camY, u), len = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(len);
+  const wave = k.state === 'pull' ? 0 : 3.5;
+  const pts = []; for (let i = 0; i <= n; i++) { const t = i / Math.max(1, n), w = Math.sin(t * 22 - T * 40) * wave * Math.sin(t * Math.PI); pts.push([Math.round(lerp(x0, x1, t) - (y1 - y0) / (len || 1) * w), Math.round(lerp(y0, y1, t) + (x1 - x0) / (len || 1) * w)]); }
+  for (const [x, y] of pts) px(g, x - 1, y - 1, 3, 3, OUT);
+  pts.forEach(([x, y], i) => px(g, x, y, 1, 1, i % 6 < 3 ? '#f4dca0' : '#c89a58'));
+  const X = Math.round(x1), Y = Math.round(y1); px(g, X - 3, Y - 3, 7, 7, OUT); px(g, X - 2, Y - 2, 5, 5, '#c8d4e0'); px(g, X - 2, Y - 2, 2, 2, '#ffffff');
+}
+function draw() {
+  const h = hero, hx = Math.round(h.x), hy = Math.round(h.y);
+  const cam = camera(), jolt = shake > 0 ? Math.round(Math.sin(T * 90) * shake * 14) : 0;
+  const camX = cam.x, camY = clamp(cam.y + jolt, 0, Math.max(0, WORLD_H - H));
+  g.imageSmoothingEnabled = false;
+  g.drawImage(ground, camX, camY, W, H, 0, 0, W, H);
+  const seen = (x, y, m) => x > camX - m && x < camX + W + m && y > camY - m && y < camY + H + m + 60;
+  // water glints and drifting foam
+  for (const [x, y, ph] of waterPts) {
+    if (!seen(x, y, 8) || onBridge(x, y)) continue;
+    const s = Math.sin(T * 1.8 + ph), drift = Math.round((T * 9 + ph * 7) % 14) - 7;
+    if (s > 0.55) { const X = x - camX, Y = y - camY + drift; px(g, X - 2, Y, s > 0.85 ? 6 : 4, 1, '#c8f8f8'); if (s > 0.93) { px(g, X, Y - 1, 1, 3, '#ffffff'); } }
+  }
+  // bridge rails behind the hero
+  const rail = yy => { const Y = Math.round(yy) - camY; for (let x = BRIDGE.x0; x <= BRIDGE.x1; x += 22) { const X = Math.round(x) - camX; px(g, X - 3, Y - 13, 6, 15, OUT); px(g, X - 2, Y - 12, 4, 13, '#8a5c34'); px(g, X - 2, Y - 12, 4, 2, '#d09a5c'); } const X0 = Math.round(BRIDGE.x0) - camX, len = Math.round(BRIDGE.x1 - BRIDGE.x0); px(g, X0, Y - 10, len, 4, OUT); px(g, X0, Y - 9, len, 2, '#b07c44'); };
+  for (const p of prints) if (seen(p.x, p.y, 4)) { g.globalAlpha = Math.min(1, p.life / 2) * 0.45; px(g, Math.round(p.x) - 2 - camX, Math.round(p.y) - 1 - camY, 4, 2, '#5a3a20'); g.globalAlpha = 1; }
+  for (const p of parts) if (p.ring) { const u = 1 - p.life / p.max, r = 4 + u * 16; g.globalAlpha = 1 - u; for (let a = 0; a < TAU; a += 1.5 / r) px(g, Math.round(p.x + Math.cos(a) * r) - camX, Math.round(p.y + Math.sin(a) * r * 0.5) - camY, 1, 1, '#d8fcff'); g.globalAlpha = 1; }
+  // everything that stands up, back to front
+  const list = [];
+  nearby.length = 0;
+  for (const p of props) if (seen(p.x, p.y, 60)) { nearby.push(p); list.push([p.y, 0, p]); }
+  for (const t of tufts) if (seen(t.x, t.y, 20)) list.push([t.y, 1, t]);
+  for (const b of bunnies) if (seen(b.x, b.y, 20)) list.push([b.y, 2, b]);
+  for (const b of birds) if (!b.fly && seen(b.x, b.y, 20)) list.push([b.y, 3, b]);
+  list.push([h.z > 0 ? 1e9 : h.y, 4, h]);
+  list.push([BRIDGE.y - BRIDGE.half - 1, 5, null], [BRIDGE.y + BRIDGE.half + 3, 6, null]);
+  list.sort((a, b) => a[0] - b[0]);
+  for (const [, k, o] of list) {
+    if (k === 5) rail(BRIDGE.y - BRIDGE.half - 1);
+    else if (k === 6) rail(BRIDGE.y + BRIDGE.half + 3);
+    else if (k === 4) drawHero(hx - camX, hy - camY);
+    else {
+      const X = Math.round(o.x) - camX, Y = Math.round(o.y) - camY;
+      if (k === 0) drawProp(o, X, Y);
+      else if (k === 1) drawTuft(o, X, Y);
+      else if (k === 2) { shadow(X, Y, 6, 2.5); const z = Math.round(o.z), f = o.face; const q = (x, y, w, hh, col) => px(g, f > 0 ? X + x : X - x - w, Y + y - z, w, hh, col); q(-6, -9, 11, 8, OUT); q(-5, -8, 9, 6, '#e8d8c0'); q(1, -13, 7, 8, OUT); q(2, -12, 5, 6, '#f4e8d4'); q(2, -18, 3, 7, OUT); q(5, -17, 3, 6, OUT); q(3, -17, 1, 5, '#ffb6c9'); q(6, -16, 1, 4, '#f4e8d4'); q(5, -10, 1, 2, OUT); q(-7, -8, 3, 3, '#ffffff'); q(-3, -2, 4, 2, OUT); }
+      else { const f = o.face, peck = Math.sin(T * 6 + o.ph) > 0.7 ? 2 : 0; shadow(X, Y, 4, 1.8); px(g, X - 4, Y - 7, 8, 6, OUT); px(g, X - 3, Y - 6, 6, 4, o.col); px(g, X + (f > 0 ? 1 : -5), Y - 10 + peck, 5, 5, OUT); px(g, X + (f > 0 ? 2 : -4), Y - 9 + peck, 3, 3, o.col); px(g, X + (f > 0 ? 5 : -7), Y - 8 + peck, 2, 1, '#ffb02a'); px(g, X + (f > 0 ? 3 : -4), Y - 9 + peck, 1, 1, OUT); px(g, X + (f > 0 ? -6 : 4), Y - 7, 2, 2, OUT); px(g, X - 1, Y - 1, 1, 2, '#ffb02a'); px(g, X + 1, Y - 1, 1, 2, '#ffb02a'); }
+    }
+  }
+  // things in the air
+  drawRope(camX, camY);
+  // mist rolling through the gorge
+  for (let i = 0; i < 26; i++) {
+    const x = GORGE.x - GORGE.rx + ((hash(i, 7) * GORGE.rx * 2 + T * (5 + hash(i, 8) * 7)) % (GORGE.rx * 2)), y = GORGE.y - GORGE.ry + hash(i, 9) * GORGE.ry * 2;
+    if (!seen(x, y, 20) || !inGorge(x - 12, y + 3) || !inGorge(x + 12, y + 3) || !inGorge(x, y - 26)) continue;
+    g.globalAlpha = 0.13 + 0.07 * Math.sin(T + i); blob(g, x - camX, y - camY, 14, 3, '#9a8ad8'); blob(g, x - camX + 6, y - camY - 2, 8, 3, '#b8a8f0'); g.globalAlpha = 1;
+  }
+  // the crosshair round whatever the hook would catch
+  if (target && !h.hook) {
+    const X = Math.round(target.x) - camX, Y = Math.round(target.y - HOOKABLE[target.type]) - camY, r = 9 + Math.round(Math.sin(T * 7) * 1.5);
+    for (const [sx_, sy_] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = X + sx_ * r, y = Y + sy_ * r; px(g, sx_ < 0 ? x - 1 : x - 3, y - 1, 5, 3, OUT); px(g, x - 1, sy_ < 0 ? y - 1 : y - 3, 3, 5, OUT); px(g, sx_ < 0 ? x : x - 2, y, 3, 1, '#ffe04a'); px(g, x, sy_ < 0 ? y : y - 2, 1, 3, '#ffe04a'); }
+  }
+  for (const b of birds) if (b.fly) { const X = Math.round(b.x) - camX, Y = Math.round(b.y - b.z) - camY, w = Math.sin(T * 26 + b.ph) > 0 ? -3 : 2; shadow(X, Math.round(b.y) - camY, 3, 1.4, 0.18); px(g, X - 2, Y - 2, 5, 3, b.col); px(g, X - 7, Y - 1 + w, 5, 2, b.col); px(g, X + 3, Y - 1 + w, 5, 2, b.col); px(g, X + b.face * 3, Y - 2, 2, 1, '#ffb02a'); }
+  for (const b of butterflies) if (seen(b.x, b.y, 8)) { const X = Math.round(b.x) - camX, Y = Math.round(b.y) - camY, w = Math.sin(T * 18 + b.ph) > 0 ? 3 : 1; shadow(X, Y + 5, 2, 1, 0.2); px(g, X - w, Y - 9, w, 3, b.col); px(g, X + 1, Y - 9, w, 3, b.col); px(g, X - w + 1, Y - 6, Math.max(1, w - 1), 2, b.col); px(g, X + 1, Y - 6, Math.max(1, w - 1), 2, b.col); px(g, X, Y - 9, 1, 5, OUT); }
+  for (const p of parts) {
+    if (p.ring || !seen(p.x, p.y, 20)) continue;
+    const X = Math.round(p.x) - camX, Y = Math.round(p.y - (p.z || 0)) - camY;
+    g.globalAlpha = Math.min(1, p.life / p.max * 2);
+    if (p.smoke) { const r = 2 + (1 - p.life / p.max) * 6; g.globalAlpha *= 0.3; blob(g, X, Y, r, r, p.col); }
+    else if (p.leaf !== undefined) { const f = Math.sin(T * 6 + p.leaf) > 0; px(g, X, Y, f ? 3 : 2, f ? 2 : 3, p.col); }
+    else px(g, X, Y, p.size, p.size, p.col);
+    g.globalAlpha = 1;
+  }
+  // ---- light ----
+  const ox = -((camX + T * 7) % 512), oy = -((camY + T * 3) % 512);
+  g.imageSmoothingEnabled = true;
+  for (let x = ox - 512; x < W; x += 512) for (let y = oy - 512; y < H; y += 512) if (x + 512 > 0 && y + 512 > 0) g.drawImage(clouds, x, y, 512, 512);
+  g.imageSmoothingEnabled = false;
+  g.globalCompositeOperation = 'lighter';
+  // sun shafts
+  for (let i = 0; i < 5; i++) {
+    const span = W + 260, x = ((i * 173 - camX * 0.35 + Math.sin(T * 0.2 + i) * 30) % span + span) % span - 60, w = 16 + (i % 3) * 14;
+    g.fillStyle = 'rgba(255,232,150,' + (0.035 + 0.025 * Math.sin(T * 0.6 + i * 2)) + ')';
+    g.beginPath(); g.moveTo(x, -10); g.lineTo(x + w, -10); g.lineTo(x + w - H * 0.45, H + 10); g.lineTo(x - H * 0.45, H + 10); g.fill();
+  }
+  const fl = 1 + Math.sin(T * 11) * 0.05 + Math.sin(T * 23) * 0.03;
+  if (seen(CAMP.x, CAMP.y, 80)) g.drawImage(GLOW_FIRE, CAMP.x - camX - 70 * fl, CAMP.y - camY - 70 * fl - 6, 140 * fl, 140 * fl);
+  // the old stones wake up when you step into the circle
+  const inCircle = Math.hypot(h.x - CIRCLE.x, (h.y - CIRCLE.y) / 0.68) < 72;
+  let lit = 0, i = 0;
+  for (const p of props) if (p.type === 'stone') { p.lit = clamp((p.lit || 0) + (inCircle ? 0.03 : -0.012) * (inCircle ? clamp(1.5 - i * 0.08, 0.5, 1.5) : 1), 0, 1); lit += p.lit; i++; }
+  lit /= i;
+  if (inCircle && !draw.woke) { draw.woke = true; [523, 659, 784, 1047].forEach((f, n) => tone(f, f, 1.2, 0.08, 'triangle', n * 0.13)); }
+  if (lit < 0.05) draw.woke = false;
+  if (lit > 0.01 && seen(CIRCLE.x, CIRCLE.y, 120)) {
+    g.globalAlpha = lit; g.drawImage(GLOW_RUNE, CIRCLE.x - camX - 90, CIRCLE.y - camY - 70, 180, 140);
+    for (let n = 0; n < 26; n++) { const u = (T * 0.45 + hash(n, 1)) % 1, a = hash(n, 2) * TAU + T * 0.5, r = 20 + hash(n, 3) * 55; px(g, Math.round(CIRCLE.x + Math.cos(a) * r) - camX, Math.round(CIRCLE.y + Math.sin(a) * r * 0.65 - u * 60) - camY, 1, 2, u < 0.7 ? '#8ffff0' : '#2a8a80'); }
+    g.globalAlpha = 1;
+  }
+  for (const f of flies) if (seen(f.x, f.y, 10)) { const a = Math.max(0, Math.sin(T * 2.2 + f.ph * 5)); if (a < 0.1) continue; const X = Math.round(f.x) - camX, Y = Math.round(f.y) - 14 - camY; g.globalAlpha = a; g.drawImage(GLOW_FLY, X - 7, Y - 7); px(g, X, Y, 1, 1, '#eaffa0'); g.globalAlpha = 1; }
+  g.globalCompositeOperation = 'source-over';
+  g.drawImage(vignette, 0, 0);
+  // ---- to the screen, big crisp pixels ----
+  sx.imageSmoothingEnabled = false;
+  sx.drawImage(buf, 0, 0, W * S, H * S);
+  overlay();
+}
+function overlay() {
+  sx.save(); sx.scale(DPR, DPR); sx.textAlign = 'center'; sx.textBaseline = 'middle';
+  const a = clamp(1.6 - moved * 0.45, 0, 1);
+  if (a > 0) {
+    const text = touch ? 'drag to walk  •  tap ROLL to roll' : 'WASD walk  •  SHIFT run  •  SPACE roll';
+    sx.globalAlpha = a; sx.font = 'bold ' + clamp(innerWidth / 42, 12, 17) + 'px monospace';
+    const w = sx.measureText(text).width + 28, x = innerWidth / 2, y = innerHeight - 34;
+    sx.fillStyle = 'rgba(16,22,40,0.78)'; sx.fillRect(x - w / 2, y - 17, w, 34); sx.fillStyle = '#fff'; sx.fillText(text, x, y); sx.globalAlpha = 1;
+  }
+  if (touch) {
+    const b = rollBtn(); sx.lineWidth = 3; sx.strokeStyle = 'rgba(255,255,255,0.6)'; sx.fillStyle = 'rgba(16,22,40,0.45)';
+    sx.beginPath(); sx.arc(b.x, b.y, b.r, 0, TAU); sx.fill(); sx.stroke(); sx.fillStyle = '#fff'; sx.font = 'bold 15px monospace'; sx.fillText('ROLL', b.x, b.y);
+
+    if (joy.id !== null) { sx.fillStyle = 'rgba(255,255,255,0.14)'; sx.beginPath(); sx.arc(joy.ox, joy.oy, 62, 0, TAU); sx.fill(); sx.fillStyle = 'rgba(255,255,255,0.55)'; sx.beginPath(); sx.arc(joy.ox + joy.dx * 45, joy.oy + joy.dy * 45, 24, 0, TAU); sx.fill(); }
+  }
+  sx.restore();
+}
+function fit() {
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  const dw = Math.max(1, Math.round(innerWidth * DPR)), dh = Math.max(1, Math.round(innerHeight * DPR));
+  screenCv.width = dw; screenCv.height = dh;
+  S = Math.max(1, Math.round(Math.max(dh / 250, dw / 640)));
+  W = Math.ceil(dw / S); H = Math.ceil(dh / S);
+  buf.width = W; buf.height = H;
+  const [v, vc] = mk(W, H), gr = vc.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) * 0.56);
+  gr.addColorStop(0, 'rgba(8,20,35,0)'); gr.addColorStop(1, 'rgba(8,20,35,0.5)'); vc.fillStyle = gr; vc.fillRect(0, 0, W, H); vignette = v;
+}
+addEventListener('resize', fit); fit();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  update(dt); draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.RPG = { FR, fireHook, target: () => target, hero, keys, props, step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); draw(); }, surface, blocked, size: () => [W, H, S] };
+</script>
+</body>
+</html>

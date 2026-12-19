@@ -3,7 +3,7 @@ services:
   - type: web
     name: dead-drop-brawler
     runtime: static
-    buildCommand: mkdir -p site && cp index.html site/index.html && mkdir -p site/.well-known && cp .well-known/assetlinks.json site/.well-known/ && cp privacy.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png favicon.png site/
+    buildCommand: mkdir -p site && cp index.html site/index.html && mkdir -p site/.well-known && cp .well-known/assetlinks.json site/.well-known/ && cp forest.html privacy.html sw.js manifest.webmanifest icon-180.png icon-192.png icon-512.png favicon.png site/
     staticPublishPath: ./site
     headers:
       - path: /*
