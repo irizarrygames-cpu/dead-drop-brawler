@@ -1297,7 +1297,7 @@ function bnSend(id, ch, obj) {
   if (ch === 'fast' && c.bufferedAmount > 40000) return true; try { c.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
 }
 const bnEach = (ch, obj) => { for (const e of BN.roster) if (e.id !== BN.me) bnSend(e.id, ch, obj); };
-const bnPick = () => ({ name: BN.name, chr: G.chr, main: G.main, alt: G.alt });
+const bnPick = () => ({ name: BN.name, chr: G.chr, main: G.main, alt: G.alt, rk: rankOf(RankState.pts | 0) });
 function bnRoll() { const a = STAGES.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, 4); }
 function bnRosterMsg() { return { t: 'roster', ffa: G.ffa ? 1 : 0, kind: BN.kind, tm: BN.teamsOn ? 1 : 0, cd: BN.cd || 0, cap: BN.cap, auto: BN.autoStart ? 1 : 0, ranked: G.ranked | 0, roster: BN.roster, stage: BN.stageSel, target: G.target, hearts: G.hearts, zombies: G.zombies, cands: BN.cands, votes: BN.votes }; }
 function bnVote(i) { if (!BN.cands.includes(i)) return; if (BN.role === 'host') { BN.votes[BN.me] = i; bnEach('safe', bnRosterMsg()); } else if (BN.role === 'client' && BN.hostId) { BN.votes[BN.me] = i; bnSend(BN.hostId, 'safe', { t: 'vote', s: i }); } tone(700, 1000, 0.08, 0.1, 'square'); }
@@ -1315,7 +1315,7 @@ function bnHostGot(from, m) {
     if (BN.roster.find(e => e.id === from)) return;
     if (BN.roster.length >= BN.cap || G.scene === 'play') { bnSend(from, 'safe', { t: 'full' }); return; }
     let slot = 1; while (BN.roster.some(e => e.slot === slot)) slot++;
-    BN.roster.push({ id: from, slot, team: BN.plan && BN.plan.team[from] !== undefined ? BN.plan.team[from] : undefined, name: cleanName(m.name), chr: (m.chr | 0) % CHARS.length, main: MAINS.includes(m.main) ? m.main : 'sword', alt: ALTS.includes(m.alt) ? m.alt : 'spear' });
+    BN.roster.push({ id: from, slot, team: BN.plan && BN.plan.team[from] !== undefined ? BN.plan.team[from] : undefined, rk: clamp(m.rk | 0, 0, 7), name: cleanName(m.name), chr: (m.chr | 0) % CHARS.length, main: MAINS.includes(m.main) ? m.main : 'sword', alt: ALTS.includes(m.alt) ? m.alt : 'spear' });
     bnSend(from, 'safe', Object.assign(bnRosterMsg(), { t: 'welcome', slot })); bnEach('safe', bnRosterMsg()); tone(700, 1000, 0.1, 0.12, 'square');
   } else if (m.t === 'pick') { const e = BN.roster.find(q => q.id === from); if (e) { e.name = cleanName(m.name); e.chr = (m.chr | 0) % CHARS.length; e.main = MAINS.includes(m.main) ? m.main : e.main; e.alt = ALTS.includes(m.alt) ? m.alt : e.alt; bnEach('safe', bnRosterMsg()); } }
   else if (m.t === 'vote') { if (BN.roster.some(e => e.id === from) && BN.cands.includes(m.s | 0)) { BN.votes[from] = m.s | 0; bnEach('safe', bnRosterMsg()); } }
@@ -1384,7 +1384,7 @@ function bnClientGot(from, m) {
   else if (m.t === 'roster') { BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; G.ffa = !!m.ffa; BN.cd = +m.cd || 0; if (G.scene === 'queue' && BN.roster.length >= BN.cap && BN.joined) { G.scene = 'lobby'; hits = []; } if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes && typeof m.votes === 'object' ? m.votes : {}; } BN.stageSel = m.stage | 0; G.target = m.target || G.target; if (typeof m.hearts === 'number') G.hearts = m.hearts | 0; G.zombies = m.zombies | 0; }
   else if (m.t === 'full') { BN.err = 'That room is full or already playing.'; bnLeave(); }
   else if (m.t === 'start') clientStart(m);
-  else if (m.t === 'pq') { if (BN.kind === 'party' && BN.role === 'client' && [2, 3].includes(m.size | 0)) rqStart(m.size | 0, { pty: BN.code, pn: BN.roster.length, at: +m.at || Date.now() }); }
+  else if (m.t === 'pq') { if (BN.kind === 'party' && BN.role === 'client' && [2, 3].includes(m.size | 0)) rqStart(m.size | 0, { pty: BN.code, pn: BN.roster.length, at: +m.at || Date.now(), tier: m.tier, dev: m.dev }); }
   else if (m.t === 'feed') { if (typeof m.x === 'string') feedAdd(m.x); }
   else if (m.t === 'vmap') { if (Array.isArray(m.l)) { Voice.map = m.l.slice(0, 4).map(String); voiceApplyMutes(); } }
   else if (m.t === 'snap') { if (!BN.snap || m.s > BN.snap.s || m.s < BN.snap.s - 200) { BN.snap = m; BN.snapGot = true; } }
@@ -2382,10 +2382,11 @@ function queueScreen() {
   write(RQ.phase === 'found' ? 'Connecting to the other players...  ' + (BN.joined || BN.role === 'host' ? BN.roster.length : 0) + ' of ' + N : got + ' of ' + N + ' players found', mid, small ? 72 : 112, '#ffffff', small ? 13 : 16);
   for (let i = 0; i < N; i++) { const x = mid - (N * 34) / 2 + i * 34 + 17, y = small ? 110 : 160; box(x - 13, y - 13, 26, 26, i < got ? (i % 2 ? '#2a4a8a' : '#8a2a3a') : '#161a30'); if (i < got) write(String(i + 1), x, y, '#ffffff', 12); }
   write('Waiting: ' + el + 's   -   points go up when you win and down when you lose', mid, small ? 150 : 210, '#9aa4d8', small ? 10 : 12);
-  if (RQ.msg) write(RQ.msg, mid, small ? 170 : 236, '#ff9a8a', 12);
+  write('YOUR RANK: ' + RANKS[RQ.tier | 0], mid, small ? 170 : 236, RANK_COL[RQ.tier | 0], small ? 11 : 13);
+  if (RQ.msg) write(RQ.msg, mid, small ? 188 : 258, '#ff9a8a', 12);
   const by = H - (small ? 46 : 60), bw = Math.min(190, (W - 30) / 2);
   button(RQ.phase === 'error' ? W / 2 - bw - 6 : W / 2 - bw / 2, by, bw, small ? 32 : 40, 'CANCEL', '#8a2a3a', () => { rqCancel(); bnLeave(true); G.scene = 'online'; hits = []; }, 14);
-  if (RQ.phase === 'error') button(W / 2 + 6, by, bw, small ? 32 : 40, 'TRY AGAIN', '#3a5a9a', () => rqStart(RQ.size), 13);
+  if (RQ.phase === 'error') button(W / 2 + 6, by, bw, small ? 32 : 40, 'TRY AGAIN', '#3a5a9a', () => rqStart(RQ.ffa ? 0 : RQ.size), 13);
 }
 // the online menu: friends on one side, ranked random matches on the other
 function onlineScreen() {
@@ -2437,14 +2438,24 @@ function rqPlan(list, S, relax, fill) {
   if (!best) return null; const team = {}, ids = []; best.pick.forEach((g, i) => { const t = (best.part.sub >> i) & 1; for (const m of g.mem) { team[m.id] = t; ids.push(m); } }); ids.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   return { ids: ids.map(m => m.id), team, bots: N - best.total, tb: [S - best.part.t0, S - best.part.t1] };
 }
+// ---- who may be matched with whom (random players only; rooms with a code are open to everyone)
+//   RANK: each rank has its own search channel, so only players of the same rank ever see each other.
+//   DEVICE: phone players play phone players and computer (PC) players play PC players. Only when one side has nobody else waiting
+//   (a single player or party, for MIX_AFTER) are the two put together.
+const MIX_AFTER = 8000;
+const myTier = () => rankOf(RankState.pts | 0), myDev = () => (isCoarse() ? 'm' : 'p');
+function devicePool(list, dev, now) {
+  const lonely = d => { const g = list.filter(x => x.dev === d); return new Set(g.map(x => x.pty || x.id)).size === 1 && g.some(x => now - x.at >= MIX_AFTER); };
+  return lonely('m') || lonely('p') ? list : list.filter(x => x.dev === dev);
+}
 // ---- queue: replaces the earlier version (parties, quiet fill-in players)
 async function rqStart(size, opt) {
   if (!Acct.ready()) { confirmBox('SIGN IN FOR RANKED', ['Ranked matches need an account,', 'so your rank is kept safe.', 'Sign in or make a free account?'], 'SIGN IN', () => openAccount()); return; }
-  opt = opt || {}; rqCancel(true); RQ.ffa = size === 0; if (RQ.ffa) { size = 3; opt = {}; } RQ.size = size; RQ.t0 = T; RQ.phase = 'search'; RQ.msg = ''; RQ.members = {}; RQ.key = ''; RQ.stable = 0; RQ.me = bnId(); RQ.pty = opt.pty || ''; RQ.pn = opt.pn || 1; RQ.at = opt.at || Date.now(); G.scene = 'queue'; hits = [];
+  opt = opt || {}; rqCancel(true); RQ.ffa = size === 0; if (RQ.ffa) { size = 3; opt = {}; } RQ.size = size; RQ.t0 = T; RQ.phase = 'search'; RQ.msg = ''; RQ.members = {}; RQ.key = ''; RQ.stable = 0; RQ.me = bnId(); RQ.pty = opt.pty || ''; RQ.pn = opt.pn || 1; RQ.at = opt.at || netNow(); RQ.tier = opt.tier >= 0 ? Math.min(7, opt.tier | 0) : myTier(); RQ.dev = opt.dev === 'm' || opt.dev === 'p' ? opt.dev : myDev(); G.scene = 'queue'; hits = [];
   try {
     const rt = new BrokerRT(BROKERS); const see = (s) => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.q) RQ.members[k] = m; } };
     rt.on('presence_state', s => see(s)); rt.on('presence_diff', d => { if (d.joins) see(d.joins); if (d.leaves) for (const k in d.leaves) delete RQ.members[k]; });
-    await rt.join('brawl-q-v2-' + (RQ.ffa ? 'ffa' : size), RQ.me); if (RQ.phase !== 'search') { rt.close(); return; } rt.track({ q: 1, name: BN.name, at: RQ.at, pty: RQ.pty, pn: RQ.pn }); RQ.rt = rt;
+    await rt.join('brawl-q-v3-' + (RQ.ffa ? 'ffa' : size) + '-r' + RQ.tier, RQ.me); if (RQ.phase !== 'search') { rt.close(); return; } rt.track({ q: 1, name: BN.name, at: RQ.at, pty: RQ.pty, pn: RQ.pn, dev: RQ.dev }); RQ.rt = rt;
   } catch (e) { RQ.msg = 'Could not reach the matchmaking servers.'; RQ.phase = 'error'; }
 }
 const delayOf = id => 10 + (hash5(String(id)).charCodeAt(0) + hash5(String(id)).charCodeAt(1)) % 9;
@@ -2453,11 +2464,11 @@ async function rqForm(plan) {
   { const old = RQ.rt; RQ.rt = null; if (old) setTimeout(() => { try { old.close(); } catch (e) { } }, 9000); }
   G.ranked = S; G.ffa = !!RQ.ffa; BN.forceMe = RQ.me;
   if (host) { await bnCreate(code, N, 'ranked'); if (BN.role === 'host') { BN.plan = RQ.ffa ? null : plan; BN.roster[0].team = RQ.ffa ? undefined : plan.team[RQ.me]; BN.autoStart = { size: S, t: 0, wait: 0, botT: 1.5, botsIn: 0, humans: plan.ids.length }; G.scene = 'queue'; hits = []; } else { RQ.msg = 'Could not make the match.'; RQ.phase = 'error'; G.ranked = 0; } }
-  else { for (let i = 0; i < 12 && !BN.joined; i++) { await new Promise(r => setTimeout(r, 1200)); if (RQ.phase !== 'found') return; BN.forceMe = RQ.me; await bnJoin(code, true); G.scene = BN.joined ? G.scene : 'queue'; if (BN.joined) break; } if (BN.joined) BN.autoStart = BN.autoStart || { size: S, t: 0 }; else { RQ.msg = 'Searching again...'; G.ranked = 0; rqStart(S, { pty: RQ.pty, pn: RQ.pn, at: RQ.at }); } }
+  else { for (let i = 0; i < 12 && !BN.joined; i++) { await new Promise(r => setTimeout(r, 1200)); if (RQ.phase !== 'found') return; BN.forceMe = RQ.me; await bnJoin(code, true); G.scene = BN.joined ? G.scene : 'queue'; if (BN.joined) break; } if (BN.joined) BN.autoStart = BN.autoStart || { size: S, t: 0 }; else { RQ.msg = 'Searching again...'; G.ranked = 0; rqStart(S, { pty: RQ.pty, pn: RQ.pn, at: RQ.at, tier: RQ.tier, dev: RQ.dev }); } }
   BN.forceMe = '';
 }
 function rqTick(dt) {
-  if (RQ.phase !== 'search' || !RQ.rt) return; const S = RQ.size, N = S * 2, list = Object.entries(RQ.members).map(([id, m]) => ({ id, at: m.at || 0, pty: m.pty || '', pn: m.pn | 0 })).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), el = T - RQ.t0;
+  if (RQ.phase !== 'search' || !RQ.rt) return; const S = RQ.size, N = S * 2, list = devicePool(Object.entries(RQ.members).map(([id, m]) => ({ id, at: m.at || 0, pty: m.pty || '', pn: m.pn | 0, dev: m.dev === 'm' ? 'm' : 'p' })), RQ.dev, netNow()).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), el = T - RQ.t0;
   let plan = rqPlan(list, S, false, false), kind = 'full';
   if (!plan && list.length) { const d = delayOf(list[0].id); if (el >= d) { plan = rqPlan(list, S, el >= d + 8, true); kind = 'fill'; if (plan && plan.ids[0] !== RQ.me && el < d + 3.5) plan = null; } }
   if (plan && plan.ids.includes(RQ.me)) { const key = kind + plan.ids.join(',') + '#' + plan.bots; if (key === RQ.key) RQ.stable += dt; else { RQ.key = key; RQ.stable = 0; } if (RQ.stable > (kind === 'full' ? 1.6 : 1.0)) rqForm(plan); } else { RQ.key = ''; RQ.stable = 0; }
@@ -2480,7 +2491,7 @@ function rankedTick(dt) {
   if (left <= 0) { const sz = A.size; BN.autoStart = null; G.ranked = sz; G.botMatch = BN.roster.some(e => e.bot); G.mid = BN.code + '-' + Date.now().toString(36); G.hearts = 3; G.zombies = 0; G.teamMode = G.ffa ? null : { fixed: true }; BN.stageSel = bnPickMap(); bnStart(); }
 }
 // ---- parties: up to 3 friends who play on the same team
-function partyQueue(size) { if (BN.role !== 'host' || BN.kind !== 'party') return; if (BN.roster.length > size) return; const at = Date.now(); bnEach('safe', { t: 'pq', size, at }); rqStart(size, { pty: BN.code, pn: BN.roster.length, at }); }
+function partyQueue(size) { if (BN.role !== 'host' || BN.kind !== 'party') return; if (BN.roster.length > size) return; const at = netNow(), tier = Math.max(myTier(), ...BN.roster.map(e => e.rk | 0)), dev = myDev(); bnEach('safe', { t: 'pq', size, at, tier, dev }); rqStart(size, { pty: BN.code, pn: BN.roster.length, at, tier, dev }); }      // a party of mixed ranks counts as its highest one
 // ---- the lobby: players on the left, the map vote (or the party's queue buttons) on the right
 function lobbyScreen() {
   const W = innerWidth, H = innerHeight, small = H < 430 || W < 620, mid = W / 2, host = BN.role === 'host', kind = BN.kind || 'room', rk = kind === 'ranked' || !!BN.autoStart, party = kind === 'party'; menuBack();
@@ -4130,22 +4141,22 @@ function nqStop() { const q = G.nq; G.nq = null; if (q && q.rt) { try { q.rt.clo
 function netLeave() { nqStop(); cupLeave(); if (G.nm) { G.nm = null; bnLeave(true); } }
 function nqStart(mode) {
   netLeave(); bnLeave(true); clearMatch(); BN.err = '';
-  const q = G.nq = { mode, N: mode === 'koth' ? 6 : 8, me: bnId(), at: netNow(), t0: netNow(), members: {}, skip: new Set(), key: '', since: 0, msg: '', rt: null, gone: false };
+  const q = G.nq = { mode, N: mode === 'koth' ? 6 : 8, me: bnId(), at: netNow(), t0: netNow(), tier: myTier(), dev: myDev(), members: {}, skip: new Set(), key: '', since: 0, msg: '', rt: null, gone: false };
   goScene('netwait');
   (async () => {
     try {
       const rt = new BrokerRT(BROKERS); const see = s => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.q) q.members[k] = m; } };
       rt.on('presence_state', see); rt.on('presence_diff', d => { if (d.joins) see(d.joins); if (d.leaves) for (const k in d.leaves) delete q.members[k]; });
       rt.on('broadcast', ({ event, payload }) => { if (event === 'go') nqGo(q, payload); });
-      await rt.join('brawl-q-v2-' + (mode === 'koth' ? 'hill' : 'cup'), q.me); if (G.nq !== q) { rt.close(); return; }
-      q.rt = rt; const meta = { q: 1, at: q.at, name: BN.name, chr: G.chr, main: G.main, alt: G.alt }; q.members[q.me] = meta; rt.track(meta);
+      await rt.join('brawl-q-v3-' + (mode === 'koth' ? 'hill' : 'cup') + '-r' + q.tier, q.me); if (G.nq !== q) { rt.close(); return; }
+      q.rt = rt; const meta = { q: 1, at: q.at, name: BN.name, chr: G.chr, main: G.main, alt: G.alt, dev: q.dev }; q.members[q.me] = meta; rt.track(meta);
     } catch (e) { q.msg = 'Could not reach the matchmaking servers.'; }
   })();
 }
 const cleanEnt = (id, m) => ({ id: String(id).slice(0, 32), name: cleanName(m && m.name), chr: ((m && m.chr | 0) % CHARS.length + CHARS.length) % CHARS.length, main: m && MAINS.includes(m.main) ? m.main : 'sword', alt: m && ALTS.includes(m.alt) ? m.alt : 'spear' });
 function nqTick() {
   const q = G.nq; if (!q || q.gone || !q.rt) return; const now = netNow();
-  const list = Object.entries(q.members).filter(([id]) => !q.skip.has(id)).map(([id, m]) => ({ id, at: m.at || 0, m })).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); if (!list.length) return;
+  const list = devicePool(Object.entries(q.members).filter(([id]) => !q.skip.has(id)).map(([id, m]) => ({ id, at: m.at || 0, m, dev: m.dev === 'm' ? 'm' : 'p' })), q.dev, now).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); if (!list.length) return;
   if (list[0].id !== q.me) { if (now - q.t0 > 26000) { q.skip.add(list[0].id); q.t0 = now - 14000; } return; }      // the leader has gone quiet: go on without them
   const take = list.slice(0, q.N), key = take.map(x => x.id).join(','); if (key !== q.key) { q.key = key; q.since = now; }
   if ((take.length >= q.N || (now - q.t0) / 1000 >= delayOf(q.me)) && now - q.since >= 1200) {
@@ -4353,7 +4364,8 @@ function netWaitScreen() {
   for (let i = 0; i < N; i++) { const x = mid - (N * (bw + 6)) / 2 + i * (bw + 6), y = small ? 96 : 158; box(x, y, bw, bw, i < got ? '#2a4a8a' : '#161a30'); if (i < got) write(String(i + 1), x + bw / 2, y + bw / 2, '#ffffff', 13); }
   write('Computer players fill the empty spots after a few seconds.', mid, small ? 158 : 232, '#9aa4d8', small ? 11 : 13);
   write('Playing here never changes your rank.', mid, small ? 176 : 254, '#9aa4d8', small ? 11 : 13);
-  if (q && q.msg) write(q.msg, mid, small ? 200 : 286, '#ff9a8a', 12);
+  write('YOUR RANK: ' + RANKS[q ? q.tier : myTier()], mid, small ? 194 : 276, RANK_COL[q ? q.tier : myTier()], small ? 11 : 13);
+  if (q && q.msg) write(q.msg, mid, small ? 212 : 300, '#ff9a8a', 12);
   faceDraw(G.chr, mid, H - (small ? 62 : 90), small ? 1.1 : 1.8, true);
   const b = Math.min(200, W - 30), by = H - (small ? 46 : 62);
   button(mid - b / 2, by, b, small ? 34 : 42, 'CANCEL', '#8a2a3a', () => { netLeave(); bnLeave(true); goScene('online'); }, 14);
@@ -4429,6 +4441,7 @@ TR_ROWS.push(
   ['YOUR MATCH STARTS IN #', '比赛 # 秒后开始', 'आपका मैच # में शुरू', 'TU PARTIDO EMPIEZA EN #', 'TON MATCH COMMENCE DANS #', 'تبدأ مباراتك بعد #', 'আপনার ম্যাচ # সেকেন্ডে শুরু', 'SUA PARTIDA COMEÇA EM #', 'МАТЧ НАЧНЁТСЯ ЧЕРЕЗ #', 'آپ کا میچ # میں شروع', 'PERTANDINGANMU MULAI DALAM #', 'DEIN MATCH STARTET IN #'],
   ['Waiting for the other matches...', '等待其他比赛结束……', 'बाकी मैचों का इंतज़ार...', 'Esperando los otros partidos...', 'En attente des autres matchs...', 'بانتظار المباريات الأخرى...', 'অন্য ম্যাচের অপেক্ষা...', 'Esperando as outras partidas...', 'Ждём другие матчи...', 'باقی میچوں کا انتظار...', 'Menunggu pertandingan lain...', 'Warten auf die anderen Spiele...'],
   ['These four change your rank.', '这四种会影响段位。', 'ये चारों रैंक बदलते हैं।', 'Estos cuatro cambian tu rango.', 'Ces quatre modes changent ton rang.', 'هذه الأربعة تغيّر رتبتك.', 'এই চারটিতে র‍্যাঙ্ক বদলায়।', 'Estes quatro mudam seu rank.', 'Эти четыре режима меняют ранг.', 'یہ چاروں رینک بدلتے ہیں۔', 'Empat mode ini mengubah peringkat.', 'Diese vier ändern deinen Rang.'],
+  ['YOUR RANK', '你的段位', 'आपकी रैंक', 'TU RANGO', 'TON RANG', 'رتبتك', 'আপনার র‍্যাঙ্ক', 'SEU RANK', 'ВАШ РАНГ', 'آپ کا رینک', 'PERINGKATMU', 'DEIN RANG'],
 );
 
 // ---------------------------------------------------------------- input
