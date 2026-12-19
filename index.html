@@ -1590,7 +1590,7 @@ function drawRingHalf(f, X, Y, back) {
 }
 function drawFighterExtras(f, X, Y) {
   drawRingHalf(f, X, Y, false);
-  if (f.kind === 'player' && f.roll <= 0 && !f.fall && !(f.ice > 0)) accDraw(g, f.chr || 0, X, Y - Math.round(f.z || 0), 1, T);
+  if (f.kind === 'player' && f.roll <= 0 && !f.fall && !(f.ice > 0)) accDraw(g, f.chr || 0, X, Y - Math.round(f.z || 0), 1, T, dirOf(f));
   if (f === fighters[0] && f.spCd > 0.02 && !f.fall) { const S = SPECIALS[CHARS[f.chr || 0].sp], u = clamp(1 - f.spCd / (S ? S.cd : 6), 0, 1); px(g, X - 11, Y + 11, 22, 5, OUT); px(g, X - 10, Y + 12, 20, 3, '#3a3f58'); px(g, X - 10, Y + 12, Math.round(20 * u), 3, '#8ae8ff'); }
   if (f.ice > 0) { g.globalAlpha = 0.65; px(g, X - 11, Y - 30, 22, 31, OUT); px(g, X - 10, Y - 29, 20, 29, '#9ad8ff'); px(g, X - 8, Y - 27, 5, 10, '#e8f8ff'); px(g, X + 3, Y - 12, 5, 8, '#6ab0e8'); g.globalAlpha = 1; }
   if (f.bub > 0) { const r = 15 + Math.sin(T * 9) * 0.8; g.globalAlpha = 0.35 + (f.bub < 1 ? 0.25 * Math.sin(T * 30) : 0); blob(g, X, Y - 12, r, r + 2, '#8ad8ff'); g.globalAlpha = 0.7; blob(g, X - 6, Y - 20, 3.5, 2.5, '#ffffff'); g.globalAlpha = 1; }
@@ -2034,9 +2034,10 @@ const SHAPES = {
   bolt: { name: 'CASTER', hits: [[0, 0, 0, 0.4, 0.09, 0]], len: 18, thick: 2, ranged: 1 },
 };
 const WDEFS = {};
-function makeWeapon(id, shape, elem, k) {
-  const S = SHAPES[shape], E = elemOf(elem), hits = S.hits.map(h => ({ dmg: h[0] * k, range: h[1], arc: h[2], time: h[3], wind: h[4], kb: h[5], big: !!h[6] }));
-  const W = { id, shape, elem, name: E.adj + ' ' + S.name, col: E.col, col2: E.col2, hits, len: S.len, thick: S.thick, thrust: !!S.thrust, ranged: !!S.ranged, eff: E.eff, pow: 1 }; WDEFS[id] = W; return W;
+function makeWeapon(id, shape, elem, k, mod) {
+  // mod = a personal "rate" profile: how fast it swings, how hard it hits, how far it reaches, how much it shoves
+  const S = SHAPES[shape], E = elemOf(elem), m = mod || { rate: 1, dmg: 1, reach: 1, kb: 1 }, hits = S.hits.map(h => ({ dmg: h[0] * k * m.dmg, range: h[1] * m.reach, arc: h[2], time: h[3] / m.rate, wind: h[4] / m.rate, kb: h[5] * m.kb, big: !!h[6] }));
+  const W = { id, shape, elem, mod: mod ? mod.n : '', rate: m.rate, name: (mod ? mod.n + ' ' : '') + E.adj + ' ' + S.name, col: E.col, col2: E.col2, hits, len: S.len, thick: S.thick, thrust: !!S.thrust, ranged: !!S.ranged, eff: E.eff, pow: 1 }; WDEFS[id] = W; return W;
 }
 function drawProcWeapon(W, hd) {
   const x = hd.x, y = hd.y, ang = hd.ang, c = Math.cos(ang), s = Math.sin(ang), at = d => [x + c * d, y + s * d], L = (a, b, col, w) => { const p = at(a), q = at(b); pxLine(p[0], p[1], q[0], q[1], col, w); }, t = W.thick, len = W.len, nx = -s, ny = c;
@@ -2198,6 +2199,18 @@ const THEMES2 = ['ROOKIE'].concat(THEMES);
 // a random fighter that a player of rank `peak` could pick (used by computer players): 26 per rank
 const randChar = peak => { const r = Math.random() * (peak + 1) | 0, k = Math.random() * 26 | 0; return k < 16 ? r * 16 + k : 128 + r * 10 + (k - 16); };
 const charAt = (rank, i) => i < 16 ? rank * 16 + i : 128 + rank * 10 + (i - 16);
+// ---------------------------------------------------------------- every fighter's weapon is its own: a personal swing speed, damage, reach and shove (shape + element + rate profile never repeats)
+const WMODS = [
+  { n: 'QUICK', rate: 1.35, dmg: 0.86, reach: 0.96, kb: 0.9 }, { n: 'HEAVY', rate: 0.78, dmg: 1.3, reach: 1.0, kb: 1.2 }, { n: 'LONG', rate: 0.94, dmg: 0.94, reach: 1.2, kb: 1.0 },
+  { n: 'KEEN', rate: 1.12, dmg: 1.08, reach: 1.0, kb: 0.94 }, { n: 'WILD', rate: 1.2, dmg: 0.9, reach: 1.0, kb: 1.3 }, { n: 'STEADY', rate: 1.0, dmg: 1.0, reach: 1.06, kb: 1.06 },
+];
+(function uniqueWeapons() {
+  const used = new Set();
+  CHARS.forEach((c, ci) => {
+    const W0 = WDEFS[c.wid]; if (!W0) return; const start = (ci * 7 + W0.shape.length * 3) % WMODS.length;
+    for (let t = 0; t < WMODS.length; t++) { const m = WMODS[(start + t) % WMODS.length], key = W0.shape + '|' + W0.elem + '|' + m.n; if (used.has(key)) continue; used.add(key); const old = W0.name, W = makeWeapon(c.wid, W0.shape, W0.elem, 1, m); if (c.tag) c.tag = c.tag.replace(old, W.name); break; }
+  });
+})();
 // weapon choice is part of the fighter now
 const _applyChar2 = applyChar;
 applyChar = function (f, ci, main, alt) { _applyChar2(f, ci, main, alt); const c = CHARS[ci] || CHARS[0]; if (c.wid) f.main = c.wid; f.mv = c.mv || 'normal'; };
@@ -2938,7 +2951,7 @@ function trCalc(t) {
   const nums = t.match(/\d+/g); if (nums) { const k = t.replace(/\d+/g, '#'); if (TRM.has(k)) { let i = 0; return TRM.get(k).replace(/#/g, () => nums[i++] || '#'); } }
   for (const k of TRSUF) if (t.length > k.length && t.endsWith(k)) return t.slice(0, t.length - k.length) + TRM.get(k);
   for (const k of TRPRE) if (t.length > k.length && t.startsWith(k)) return TRM.get(k) + t.slice(k.length);
-  for (const sep of [': ', '  -  ', ' - ', '   ']) { const i = t.indexOf(sep); if (i > 0 && i < t.length - sep.length) { const a = trCalc(t.slice(0, i)), b = trCalc(t.slice(i + sep.length)); if (a !== t.slice(0, i) || b !== t.slice(i + sep.length)) return a + sep + b; } }
+  for (const sep of [': ', '  -  ', ' + ', ' - ', '   ']) { const i = t.indexOf(sep); if (i > 0 && i < t.length - sep.length) { const a = trCalc(t.slice(0, i)), b = trCalc(t.slice(i + sep.length)); if (a !== t.slice(0, i) || b !== t.slice(i + sep.length)) return a + sep + b; } }
   return t;
 }
 function tr(t) { if (LANG === 'en' || typeof t !== 'string' || !t) return t; if (!TRM) trBuild(); let r = TRC.get(t); if (r === undefined) { r = trCalc(t); if (TRC.size > 4000) TRC.clear(); TRC.set(t, r); } return r; }
@@ -3390,6 +3403,22 @@ TR_ROWS.push(
 ['SPACE','空格','स्पेस','ESPACIO','ESPACE','مسافة','স্পেস','ESPAÇO','ПРОБЕЛ','اسپیس','SPASI','LEERTASTE']
 );
 
+// translations part 7: the short words of the special attacks (names stay English)
+TR_ROWS.push(
+['burst','爆发','धमाका','explosión','explosion','انفجار','বিস্ফোরণ','explosão','взрыв','دھماکا','ledakan','Explosion'],
+['dash','冲刺','दौड़','embestida','charge','اندفاع','ছুট','investida','рывок','دوڑ','terjang','Sturm'],
+['leap','跳跃','छलाँग','salto','bond','قفزة','লাফ','salto','прыжок','چھلانگ','lompat','Sprung'],
+['beam','光束','किरण','rayo','rayon','شعاع','রশ্মি','raio','луч','شعاع','sinar','Strahl'],
+['orb','能量球','गोला','orbe','orbe','كرة','গোলা','orbe','шар','گولا','bola','Kugel'],
+['fan shot','扇形射击','पंखा वार','abanico','éventail','طلقات مروحية','পাখা শট','leque','веер','پنکھا وار','tembakan kipas','Fächer'],
+['chain zap','连锁电击','चेन झटका','descarga en cadena','arc en chaîne','صعقة متسلسلة','চেইন শক','choque em cadeia','цепная молния','زنجیری جھٹکا','sengatan berantai','Kettenblitz'],
+['strikes','落雷','वार','rayos','frappes','ضربات','আঘাত','golpes','удары','وار','serangan','Schläge'],
+['traps','陷阱','जाल','trampas','pièges','فخاخ','ফাঁদ','armadilhas','ловушки','جال','jebakan','Fallen'],
+['drain','吸取','सोखना','drenar','drain','امتصاص','শোষণ','drenar','высасывание','چوسنا','serap','Entzug'],
+['shockwave','冲击波','शॉकवेव','onda de choque','onde de choc','موجة صدمة','শকওয়েভ','onda de choque','ударная волна','دھماکا خیز لہر','gelombang kejut','Schockwelle'],
+['frenzy','狂暴','उन्माद','frenesí','frénésie','هياج','উন্মাদনা','frenesi','неистовство','جنون','mengamuk','Raserei']
+);
+
 // ================================================================ CHAT: room chat (friends rooms + parties, also inside a match) and friend-to-friend messages from the menus.
 // Everything is filtered when it is sent AND again when it arrives; a flagged message is dropped, never shown. Nothing is stored on a server.
 const CHAT = { log: [], dm: {}, unread: {}, muted: new Set(), cd: 0, panel: false, dmWith: null, note: '', noteT: -99, rows: [] };
@@ -3517,6 +3546,111 @@ const ONE = [
   ['slime', 'SLIME PUDDLE', 'a sticky puddle slows whoever steps in it', ELEMS[3], f => { stage.things.push({ type: 'trap', x: f.x, y: f.y, t: 0, life: 20, owner: f, col: ELEMS[3].col, col2: ELEMS[3].col2, elem: 'poison', rad: 46, dmg: 4, kb: 1.2 }); ring(f.x, f.y, ELEMS[3].col, 46, 0.5); tone(200, 120, 0.3, 0.2, 'sine'); }],
 ];
 for (const [k, name, tip, E, fn] of ONE) regItem('g:one:' + k, name, tip, 'oneoff', E, fn);
+
+// ================================================================ EVERY FIGHTER IS ONE OF A KIND: its own face item, weapon look, way of moving (+ trail) and special attack
+const MOVE_IDS = Object.keys(MOVES);
+const FACE_KINDS = ['glasses', 'shades', 'monocle', 'eyepatch', 'mustache', 'beard', 'mask', 'scar', 'blush', 'goggles', 'bandage', 'tears', 'starry', 'clown', 'third', 'whiskers'];
+const TRAIL_KINDS = ['dust', 'spark', 'star', 'ring', 'bubble', 'ember', 'leaf', 'heart', 'snow', 'zap'];
+const SHORT = { nova: 'burst', dash: 'dash', leap: 'leap', beam: 'beam', bomb: 'orb', fan: 'fan shot', chain: 'chain zap', rain: 'strikes', trap: 'traps', drain: 'drain', quake: 'shockwave', buff: 'frenzy' };
+const faceMake = (kind, a, b) => accMake(22, 14, c => {
+  const R_ = (x, y, w, h, col) => px(c, x, y, w, h, col), k = '#10142a';
+  switch (kind) {
+    case 'glasses': R_(3, 4, 7, 6, a); R_(4, 5, 5, 4, '#ffffff22'); R_(12, 4, 7, 6, a); R_(13, 5, 5, 4, '#ffffff22'); R_(9, 6, 4, 1, a); R_(3, 4, 7, 1, b); R_(12, 4, 7, 1, b); break;
+    case 'shades': R_(2, 5, 18, 5, k); R_(3, 6, 6, 3, a); R_(13, 6, 6, 3, a); R_(2, 5, 18, 1, b); break;
+    case 'monocle': R_(12, 4, 7, 7, a); R_(13, 5, 5, 5, '#ffffff33'); R_(18, 10, 1, 4, b); break;
+    case 'eyepatch': R_(11, 4, 8, 7, k); R_(11, 4, 8, 1, a); R_(2, 5, 9, 1, k); R_(8, 3, 2, 1, k); break;
+    case 'mustache': R_(4, 9, 14, 3, a); R_(3, 11, 3, 2, a); R_(16, 11, 3, 2, a); R_(8, 9, 6, 1, b); break;
+    case 'beard': R_(3, 8, 16, 5, a); R_(5, 12, 12, 2, a); R_(6, 9, 10, 1, b); break;
+    case 'mask': R_(2, 8, 18, 6, a); R_(2, 8, 18, 1, b); R_(9, 10, 4, 1, b); break;
+    case 'scar': for (let i = 0; i < 9; i++) R_(15 + (i >> 2), 2 + i, 2, 1, '#ffffff'); R_(14, 6, 4, 1, a); break;
+    case 'blush': R_(2, 9, 5, 3, a); R_(15, 9, 5, 3, a); R_(3, 9, 3, 1, b); R_(16, 9, 3, 1, b); break;
+    case 'goggles': R_(1, 5, 20, 2, a); blob(c, 6, 6, 4, 4, b); blob(c, 16, 6, 4, 4, b); blob(c, 6, 6, 2.6, 2.6, '#10142a'); blob(c, 16, 6, 2.6, 2.6, '#10142a'); break;
+    case 'bandage': R_(8, 1, 7, 3, '#f4e8d0'); R_(10, 0, 3, 7, '#f4e8d0'); R_(9, 2, 5, 1, a); break;
+    case 'tears': R_(5, 9, 2, 3, '#6ac8ff'); R_(6, 12, 1, 1, '#6ac8ff'); R_(15, 9, 2, 3, '#6ac8ff'); R_(16, 12, 1, 1, '#6ac8ff'); break;
+    case 'starry': for (const x of [5, 15]) { R_(x - 2, 6, 5, 1, a); R_(x, 4, 1, 5, a); R_(x - 1, 5, 3, 3, b); } break;
+    case 'clown': blob(c, 11, 9, 3.2, 3.2, '#e8343f'); R_(10, 8, 2, 1, '#ff9a9a'); R_(3, 3, 4, 2, a); R_(15, 3, 4, 2, a); break;
+    case 'third': R_(8, 0, 6, 4, '#ffffff'); R_(10, 1, 2, 2, a); R_(9, 0, 4, 1, b); break;
+    case 'whiskers': for (const y of [7, 9, 11]) { R_(0, y, 5, 1, a); R_(17, y, 5, 1, a); } R_(10, 8, 2, 2, b); break;
+    default: break;
+  }
+});
+const FACE = {};
+// ---- give every fighter its own random traits (deterministic, so friends see the same thing)
+(function uniqueFighters() {
+  const R = rng(20261219), pick = a => a[R() * a.length | 0], seenKey = new Set();
+  const comboList = []; for (const A of TPL_KEYS) for (const B of [null].concat(TPL_KEYS.filter(x => x !== A))) for (let e = 0; e < ELEMS.length; e++) comboList.push([A, B, e]);
+  for (let i = comboList.length - 1; i > 0; i--) { const j = R() * (i + 1) | 0; [comboList[i], comboList[j]] = [comboList[j], comboList[i]]; }
+  let ci0 = 0;
+  CHARS.forEach((c, ci) => {
+    const hue = R() * 360, hue2 = (hue + 90 + R() * 180) % 360;
+    // face item (unique together with the hat)
+    c.face = FACE_KINDS[(ci * 7 + (ci >> 4)) % FACE_KINDS.length]; c.faceA = hsl(hue, 0.75, 0.55); c.faceB = hsl(hue2, 0.8, 0.7);
+    // weapon look: stretch, colours, ornament, copies
+    const W = WDEFS[c.wid]; if (W) { const reach = (W.hits[0] && W.hits[0].range) || 30; { const jt = 0.92 + R() * 0.16, jd = 0.95 + R() * 0.1; for (const h of W.hits) { h.time *= jt; h.wind *= jt; h.dmg *= jd; } } W.style = { lenK: 0.82 + R() * 0.5, widK: 0.8 + R() * 0.65, c1: hsl(hue2, 0.7 + R() * 0.25, 0.5 + R() * 0.2), c2: hsl(hue2 + 30, 0.8, 0.8), orn: R() * 9 | 0, ornCol: hsl(hue, 0.85, 0.6), dual: R() < 0.14, dbl: R() < 0.14 && !W.ranged }; }
+    // movement: a random style + its own numbers + a trail
+    const oldMv = c.mv; c.mv = MOVE_IDS[(ci * 5 + (R() * 8 | 0)) % MOVE_IDS.length];
+    c.mvp = { mul: 0.94 + R() * 0.14, kk: 0.8 + R() * 0.5, trail: TRAIL_KINDS[(ci * 3 + (R() * 10 | 0)) % TRAIL_KINDS.length], rate: 5 + R() * 9, col: hsl(hue, 0.8, 0.65) };
+    // special attack: its own mix of one or two attacks in one or two elements (rank 1-16 starters keep their hand-made ones)
+    if (!(ci < 16)) {
+      for (;;) { const [A, B, e] = comboList[ci0++ % comboList.length], key = A + '|' + B + '|' + e; if (seenKey.has(key)) continue; seenKey.add(key); const E1 = ELEMS[e], E2 = ELEMS[(e + 3) % ELEMS.length], TA = TPLS[A], TB = B ? TPLS[B] : null, k = (B ? 0.78 : 1) * (0.92 + R() * 0.3), fa = TA.make(E1, k), fb = TB ? TB.make(E2, k) : null;
+        const id = 'u' + ci, cd = Math.min(14, (TA.cd + (TB ? TB.cd * 0.6 : 0)) * (0.85 + R() * 0.3));
+        SPECIALS[id] = { name: E1.adj + ' ' + TA.name + (TB ? ' + ' + TB.name : ''), cd, col: E1.col, desc: SHORT[A] + (B ? ' + ' + SHORT[B] : ''), fn: fb ? (f => { fa(f); stage.later.push({ t: 0.28, fn() { if (f.ko <= 0 && !f.fall) fb(f); } }); }) : fa };
+        c.sp = id; break; }
+    }
+    // the text under the name
+    const Wn = W ? W.name : ''; c.tag = (Wn ? Wn + '. ' : '') + MOVES[c.mv] + '.';
+  });
+})();
+// ---- drawing: the face item (front view only)
+const _accDraw3 = accDraw;
+accDraw = function (c, ci, cx, feetY, sc, t, dir) {
+  _accDraw3(c, ci, cx, feetY, sc, t); const ch = CHARS[ci]; if (!ch || !ch.face || (dir && dir !== 'down')) return;
+  const key = ch.face + '|' + ci; let im = FACE[key]; if (!im) im = FACE[key] = faceMake(ch.face, ch.faceA, ch.faceB);
+  c.imageSmoothingEnabled = false; c.drawImage(im, Math.round(cx - im.width * sc / 2), Math.round(feetY - 20.5 * sc), im.width * sc, im.height * sc);
+};
+// ---- drawing: every weapon is stretched, coloured and decorated its own way
+const _dpw3 = drawProcWeapon;
+drawProcWeapon = function (W, hd) {
+  const st = W.style; if (!st) { _dpw3(W, hd); return; }
+  const c1 = W.col, c2 = W.col2; W.col = st.c1; W.col2 = st.c2;
+  const one = (dx, dy, ang) => { g.save(); g.translate(hd.x + dx, hd.y + dy); g.rotate(ang); g.scale(st.lenK, st.widK); g.rotate(-ang); g.translate(-hd.x, -hd.y); _dpw3(W, Object.assign({}, hd, { ang })); g.restore(); };
+  const px_ = -Math.sin(hd.ang), py_ = Math.cos(hd.ang);
+  one(0, 0, hd.ang); if (st.dual) one(px_ * 7, py_ * 7, hd.ang); if (st.dbl) one(0, 0, hd.ang + Math.PI);
+  W.col = c1; W.col2 = c2;
+  const L = (W.len + 6) * st.lenK, c = Math.cos(hd.ang), s = Math.sin(hd.ang), at = (d, o) => [Math.round(hd.x + c * d + px_ * (o || 0)), Math.round(hd.y + s * d + py_ * (o || 0))], k = st.ornCol;
+  switch (st.orn) {
+    case 1: { const p = at(-6); px(g, p[0] - 2, p[1] - 2, 4, 4, OUT); px(g, p[0] - 1, p[1] - 1, 2, 2, k); break; }
+    case 2: { const p = at(L + 4); px(g, p[0] - 2, p[1] - 2, 5, 5, OUT); px(g, p[0] - 1, p[1] - 1, 3, 3, k); break; }
+    case 3: for (let i = 1; i <= 8; i++) { const p = at(-2 - i * 1.6, Math.sin(T * 9 + i) * 2); px(g, p[0], p[1], 2, 2, i % 2 ? k : st.c2); } break;
+    case 4: for (const o of [-1, 1]) { const a = at(L * 0.55, o * 3), b = at(L * 0.55 + 3, o * 8); pxLine(a[0], a[1], b[0], b[1], k, 2); } break;
+    case 5: { const p = at(L * 0.5); g.strokeStyle = k; g.lineWidth = 1.5; g.beginPath(); g.ellipse(p[0], p[1], 5, 5, 0, 0, TAU); g.stroke(); break; }
+    case 6: for (let i = 0; i < 3; i++) { const p = at(L + 2 + i * 2, Math.sin(T * 14 + i * 2) * 2); px(g, p[0], p[1], 2, 2, i ? k : '#fff2a8'); } break;
+    case 7: for (const d of [0.3, 0.75]) { const p = at(L * d, 3); px(g, p[0] - 1, p[1], 3, 1, k); px(g, p[0], p[1] - 1, 1, 3, k); } break;
+    case 8: { const p = at(L * 0.4, -3); px(g, p[0] - 1, p[1] - 1, 3, 3, OUT); px(g, p[0], p[1], 1, 1, st.c2); const q = at(L * 0.8, 3); px(g, q[0] - 1, q[1] - 1, 3, 3, OUT); px(g, q[0], q[1], 1, 1, k); break; }
+    default: break;
+  }
+};
+// ---- movement: each fighter's own speed, slide and a trail of its own
+const _moveParams3 = moveParams;
+moveParams = function (f, in_, dt) {
+  const o = _moveParams3(f, in_, dt), c = CHARS[f.chr || 0], P = c && c.mvp; if (!P || f.kind !== 'player') return o;
+  o.mul *= P.mul; o.kk *= P.kk;
+  if (Math.hypot(in_.x, in_.y) > 0.2 && !f.fall && f.roll <= 0 && Math.random() < dt * P.rate * (touch ? 0.6 : 1)) {
+    const col = P.col; switch (P.trail) {
+      case 'dust': puff(f.x + rand(-4, 4), f.y + 1, rand(-8, 8), rand(-6, 0), 0.4, '#e4d8b0', 2, 4, 0); break;
+      case 'spark': spark(f.x + rand(-4, 4), f.y - 6, rand(-30, 30), rand(-40, -10), 0.35, col); break;
+      case 'star': star(f.x, f.y - 8, rand(-20, 20), -22, 0.4, col, 3); break;
+      case 'ring': ring(f.x, f.y, col, 13, 0.3); break;
+      case 'bubble': puff(f.x + rand(-4, 4), f.y - 4, rand(-6, 6), rand(-12, -4), 0.6, '#bfeaff', 2, 3, 8); break;
+      case 'ember': spark(f.x + rand(-3, 3), f.y - 4, rand(-10, 10), rand(-50, -20), 0.45, Math.random() < 0.5 ? '#ff9a2a' : '#ff5a1a'); break;
+      case 'leaf': puff(f.x + rand(-4, 4), f.y - 6, rand(-14, 14), rand(-10, 6), 0.55, Math.random() < 0.5 ? '#7ad04a' : '#4aa83a', 2, 1, 6); break;
+      case 'heart': star(f.x, f.y - 10, rand(-14, 14), -26, 0.5, '#ff6aa8', 3); break;
+      case 'snow': puff(f.x + rand(-5, 5), f.y - 8, rand(-8, 8), rand(2, 10), 0.6, '#ffffff', 2, 0, 8); break;
+      default: spark(f.x + rand(-3, 3), f.y - 6, rand(-40, 40), rand(-40, 40), 0.2, '#ffe04a');
+    }
+  }
+  return o;
+};
 
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
