@@ -2134,11 +2134,25 @@ function procAcc(kind, a, b) {
       case 'phones': R_(4, 10, 18, 3, a); R_(2, 12, 5, 9, b); R_(19, 12, 5, 9, b); R_(3, 13, 3, 6, a); R_(20, 13, 3, 6, a); break;
       case 'leaf': R_(12, 8, 2, 12, '#3f8c3a'); blob(c, 8, 7, 5, 3, a); blob(c, 18, 6, 5, 3, b); break;
       case 'star': R_(11, 2, 4, 18, a); R_(5, 8, 16, 4, a); R_(8, 5, 10, 10, a); R_(11, 6, 4, 8, b); break;
+      case 'beanie': R_(5, 10, 16, 9, a); R_(5, 16, 16, 3, b); R_(11, 5, 4, 4, '#ffffff'); R_(6, 11, 3, 3, b); break;
+      case 'cowboy': R_(2, 17, 22, 3, a); R_(7, 9, 12, 9, a); R_(7, 15, 12, 2, b); R_(4, 16, 3, 2, b); R_(19, 16, 3, 2, b); break;
+      case 'pirate': R_(3, 14, 20, 5, '#1a1a28'); R_(6, 9, 14, 6, '#1a1a28'); R_(3, 14, 20, 1, b); R_(11, 11, 4, 3, '#ffffff'); R_(10, 12, 6, 1, '#ffffff'); break;
+      case 'topknot': R_(10, 6, 6, 6, a); R_(11, 3, 4, 4, a); R_(9, 12, 8, 2, b); R_(12, 18, 2, 3, a); break;
+      case 'afro': R_(4, 6, 18, 12, a); R_(2, 9, 22, 7, a); R_(6, 4, 14, 3, a); R_(4, 14, 18, 3, b); R_(8, 8, 3, 3, b); break;
+      case 'propeller': R_(6, 15, 14, 5, a); R_(12, 11, 2, 5, b); R_(3, 9, 20, 2, b); R_(11, 8, 4, 3, a); R_(6, 16, 14, 2, b); break;
+      case 'party': for (let k = 0; k < 13; k++) R_(13 - Math.round(k * 0.5) - 1, 19 - k, Math.round(k * 1.0) + 3, 1, k % 3 ? a : b); R_(11, 5, 4, 3, '#ffffff'); break;
+      case 'tiara': R_(4, 17, 18, 3, b); for (const x of [5, 9, 12, 15, 19]) R_(x, x === 12 ? 10 : 13, 2, x === 12 ? 8 : 5, b); R_(11, 15, 4, 3, a); break;
+      case 'fez': R_(8, 12, 10, 8, a); R_(8, 12, 10, 2, b); R_(17, 12, 2, 9, b); R_(18, 19, 3, 3, b); break;
+      case 'unicorn': R_(12, 3, 3, 15, '#ffffff'); R_(12, 6, 3, 2, b); R_(12, 11, 3, 2, a); R_(10, 16, 7, 3, a); break;
+      case 'pompom': R_(5, 12, 16, 8, a); R_(5, 17, 16, 3, b); R_(9, 5, 8, 8, '#ffffff'); R_(11, 7, 4, 4, '#e8e8f4'); break;
+      case 'visor': R_(3, 13, 20, 4, '#10142a'); R_(4, 14, 18, 2, a); R_(3, 13, 20, 1, b); R_(21, 15, 3, 5, b); break;
       default: R_(3, 12, 20, 6, a); for (const x of [3, 10, 17]) R_(x, 6, 4, 7, a); R_(3, 12, 20, 1, b); R_(11, 14, 3, 3, '#e8343f');
     }
   });
 }
-const ACC_KINDS = ['crown', 'horns', 'antlers', 'wings', 'halo', 'wizard', 'helmet', 'mohawk', 'ears', 'feathers', 'flames', 'tophat', 'phones', 'leaf', 'star', 'spikes'];
+const ACC_KINDS = ['crown', 'horns', 'antlers', 'wings', 'halo', 'wizard', 'helmet', 'mohawk', 'ears', 'feathers', 'flames', 'tophat', 'phones', 'leaf', 'star', 'spikes', 'beanie', 'cowboy', 'pirate', 'topknot', 'afro', 'propeller', 'party', 'tiara', 'fez', 'unicorn', 'pompom', 'visor'];
+// every fighter gets its own look: colours spread round the whole colour wheel (not one colour per rank), a contrasting headband, and a different hat (26 different hats in every rank)
+function styleOf(idx, k, r) { const h = (idx * 137.508 + 23) % 360, s = 0.55 + ((idx * 53) % 40) / 100, l = 0.5 + ((idx * 29) % 18) / 100, bh = (h + 110 + (idx * 47) % 140) % 360; return { h, s, l, bh, kind: ACC_KINDS[(k * 5 + r * 9) % ACC_KINDS.length], a1: hsl(bh, 0.75, 0.55), a2: hsl(bh + 40, 0.85, 0.75), pal: { jacket: [hsl(h, s, Math.min(0.92, l + 0.28)), hsl(h, s, l + 0.08), hsl(h, s * 0.95, l - 0.1), hsl(h, s * 0.9, l - 0.26)], band: hsl(bh, 0.8, 0.55), bandHi: hsl(bh, 0.8, 0.75), bandLo: hsl(bh, 0.8, 0.35), boot: hsl(h + 20, 0.4, 0.2), bootHi: hsl(h + 20, 0.4, 0.34) } }; }
 // ---- colour helpers
 function hsl(h, s, l) { h = ((h % 360) + 360) % 360; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12, v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(v * 255).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); }
 // ---- the roles: shape, how they move, special, and small stat leanings [spd, wt, pow, hk, rl]
@@ -2156,9 +2170,9 @@ CHARS.slice(0, 16).forEach((c, i) => { const [shape, el, mv] = BRONZE_KIT[i], wi
   for (let r = 1; r < 8; r++) for (let i = 0; i < 16; i++) {
     const idx = r * 16 + i, role = ROLES[i], rnd = rng(idx * 7919 + 13), E = ELEMS[(i * 5 + r * 2 + (r > 3 ? 1 : 0)) % 9], hue = THEME_HUE[r - 1] + i * 22.5, id = 'w' + idx, wid = id;
     makeWeapon(id, role[1], E.id, 1);
-    const st = role[4], sj = () => (rnd() - 0.5) * 0.05, accKind = ACC_KINDS[(i + r * 5) % 16], a1 = hsl(hue, 0.7, 0.55), a2 = hsl(hue + 40, 0.85, 0.75);
+    const st = role[4], sj = () => (rnd() - 0.5) * 0.05, ST = styleOf(idx, i, r), accKind = ST.kind, a1 = ST.a1, a2 = ST.a2;
     const c = { name: THEMES[r - 1] + ' ' + role[0], rank: r, elem: E.id, wid, mv: role[2], sp: 'g' + idx, acc: 'p' + idx, accGen: () => procAcc(accKind, a1, a2),
-      pal: { jacket: [hsl(hue, 0.75, 0.8), hsl(hue, 0.7, 0.6), hsl(hue, 0.65, 0.42), hsl(hue, 0.6, 0.26)], band: hsl(hue + 180, 0.8, 0.55), bandHi: hsl(hue + 180, 0.8, 0.75), bandLo: hsl(hue + 180, 0.8, 0.35), boot: hsl(hue, 0.4, 0.2), bootHi: hsl(hue, 0.4, 0.34) },
+      pal: ST.pal,
       spd: 1 + st[0] + sj(), wt: 1 + st[1] + sj(), pow: 1 + st[2] + sj() + r * 0.004, hk: 1 + st[3] + sj(), hkcd: 1 - st[3] * 0.5, rl: 1 + st[4] + sj(), rlcd: 1 - st[4] * 0.8, main: 'sword', alt: i % 2 ? 'bow' : 'spear', tag: WDEFS[id].name + '. ' + MOVES[role[2]] + '.' };
     CHARS.push(c); genSpecial('g' + idx, role[3], E, 1 + r * 0.02);
   }
@@ -2174,9 +2188,9 @@ const THEMES2 = ['ROOKIE'].concat(THEMES);
   for (let r = 0; r < 8; r++) for (let j = 0; j < 10; j++) {
     const idx = 128 + r * 10 + j, role = ROLES2[j], rnd = rng(idx * 6007 + 29), E = ELEMS[(j * 7 + r * 3 + 2) % 9], hue = (r === 0 ? 24 : THEME_HUE[r - 1]) + j * 36 + 11, id = 'w' + idx, wid = id;
     makeWeapon(id, role[1], E.id, 1);
-    const st = role[4], sj = () => (rnd() - 0.5) * 0.05, accKind = ACC_KINDS[(j * 3 + r * 5 + 7) % 16], a1 = hsl(hue, 0.7, 0.55), a2 = hsl(hue + 40, 0.85, 0.75);
+    const st = role[4], sj = () => (rnd() - 0.5) * 0.05, ST = styleOf(idx, 16 + j, r), accKind = ST.kind, a1 = ST.a1, a2 = ST.a2;
     const c = { name: THEMES2[r] + ' ' + role[0], rank: r, elem: E.id, wid, mv: role[2], sp: 'g' + idx, acc: 'p' + idx, accGen: () => procAcc(accKind, a1, a2),
-      pal: { jacket: [hsl(hue, 0.75, 0.8), hsl(hue, 0.7, 0.6), hsl(hue, 0.65, 0.42), hsl(hue, 0.6, 0.26)], band: hsl(hue + 180, 0.8, 0.55), bandHi: hsl(hue + 180, 0.8, 0.75), bandLo: hsl(hue + 180, 0.8, 0.35), boot: hsl(hue, 0.4, 0.2), bootHi: hsl(hue, 0.4, 0.34) },
+      pal: ST.pal,
       spd: 1 + st[0] + sj(), wt: 1 + st[1] + sj(), pow: 1 + st[2] + sj() + r * 0.004, hk: 1 + st[3] + sj(), hkcd: 1 - st[3] * 0.5, rl: 1 + st[4] + sj(), rlcd: 1 - st[4] * 0.8, main: 'sword', alt: j % 2 ? 'bow' : 'spear', tag: WDEFS[id].name + '. ' + MOVES[role[2]] + '.' };
     CHARS.push(c); genSpecial('g' + idx, role[3], E, 1 + r * 0.02);
   }
