@@ -749,7 +749,7 @@ function draw() {
 }
 function overlay() {
   sx.save(); sx.scale(DPR, DPR); sx.textAlign = 'center'; sx.textBaseline = 'middle';
-  const a = clamp(1.6 - moved * 0.45, 0, 1);
+  const a = 0;      // the manhunt screens have their own help text
   if (a > 0) {
     const text = touch ? 'drag to walk  •  tap ROLL to roll' : 'WASD walk  •  SHIFT run  •  SPACE roll';
     sx.globalAlpha = a; sx.font = 'bold ' + clamp(innerWidth / 42, 12, 17) + 'px monospace';
@@ -794,7 +794,9 @@ const FRH = {};
   Object.assign(HERO, keep);
 })();
 const START = { x: 820, y: 655 }, EYES_NEEDED = 3;
-const HUNT = { state: 'play', hunters: [], eyes: [], got: 0, t: 0, stam: 1, locked: 0, canRun: true, hidden: false, best: 0, seed: 1, msg: '', msgT: 0 };
+const DIFFS = [{ n: 'EASY', chase: 82, search: 72, vw: 135, vr: 200, max: 2, spawn: 560, stam: 8, grace: 0.8, gap: 30 }, { n: 'MEDIUM', chase: 90, search: 78, vw: 160, vr: 225, max: 3, spawn: 520, stam: 6.5, grace: 0.55, gap: 22 }, { n: 'HARD', chase: 98, search: 84, vw: 185, vr: 255, max: 4, spawn: 480, stam: 5.5, grace: 0.35, gap: 16 }];
+let BESTS = {}; try { BESTS = JSON.parse(localStorage.getItem('mh_best') || '{}') || {}; } catch (e) { }
+const HUNT = { state: 'menu', diff: 1, beat: 0, hunters: [], eyes: [], got: 0, t: 0, stam: 1, locked: 0, canRun: true, hidden: false, best: 0, seed: 1, msg: '', msgT: 0 };
 let huntR = rng(1);
 // every place you can walk to from the start (so eyes and hunters never appear in the pond or behind the canyon)
 const REACH = (() => { const step = 12, cols = Math.ceil(WORLD_W / step), rows = Math.ceil(WORLD_H / step), seen = new Uint8Array(cols * rows), q = [[Math.round(START.x / step), Math.round(START.y / step)]]; seen[q[0][1] * cols + q[0][0]] = 1; const out = [];
@@ -802,15 +804,16 @@ const REACH = (() => { const step = 12, cols = Math.ceil(WORLD_W / step), rows =
   return out; })();
 const reachSpot = (x, y) => REACH.some(p => Math.abs(p[0] - x) < 14 && Math.abs(p[1] - y) < 14);
 const randSpot = (minFromStart, avoid, minApart) => { for (let t = 0; t < 400; t++) { const p = REACH[huntR() * REACH.length | 0], x = p[0], y = p[1]; if (Math.hypot(x - START.x, y - START.y) < minFromStart) continue; if (Math.hypot(x - CIRCLE.x, y - CIRCLE.y) < 120) continue; if (surface(x, y) === 'water' || blocked(x, y)) continue; if (avoid.some(a => Math.hypot(a.x - x, a.y - y) < minApart)) continue; return { x, y }; } const p = REACH[huntR() * REACH.length | 0]; return { x: p[0], y: p[1] }; };
-function huntReset() {
+function huntReset(d) {
+  if (d !== undefined) HUNT.diff = d;
   huntR = rng((Date.now() ^ 0x5bd1e995) >>> 0);
-  Object.assign(HUNT, { state: 'play', hunters: [], eyes: [], got: 0, t: 0, stam: 1, locked: 0, canRun: true, hidden: false, msg: '', msgT: 0 });
+  Object.assign(HUNT, { state: 'play', beat: 0, hunters: [], eyes: [], got: 0, t: 0, stam: 1, locked: 0, canRun: true, hidden: false, msg: '', msgT: 0 });
   hero.x = START.x; hero.y = START.y; hero.vx = hero.vy = 0; hero.roll = 0; hero.cool = 0;
   for (let i = 0; i < EYES_NEEDED; i++) { const s = randSpot(320, HUNT.eyes, 380); HUNT.eyes.push({ x: s.x, y: s.y, got: false, ph: i * 2 }); }
   spawnHunter();
 }
 function spawnHunter() {
-  const s = randSpot(520, HUNT.hunters.concat([{ x: hero.x, y: hero.y }]), 300), tx = hero.x, ty = hero.y;
+  const s = randSpot(DIFFS[HUNT.diff].spawn, HUNT.hunters.concat([{ x: hero.x, y: hero.y }]), 300), tx = hero.x, ty = hero.y;
   HUNT.hunters.push({ x: s.x, y: s.y, vx: 0, vy: 0, dir: 'down', flip: false, anim: Math.random() * 8, mode: 'wander', wx: s.x, wy: s.y, wt: 0, lx: tx, ly: ty, search: 0, stuck: 0, px: s.x, py: s.y, pt: 0, jig: 0, jx: 0, jy: 0, alert: 0 });
 }
 const tuftNear = (x, y, r) => { let n = 0; for (const t of tufts) if (Math.abs(t.x - x) < r && Math.abs(t.y - y) < r) n++; return n; };
@@ -818,12 +821,13 @@ const bushNear = (x, y) => props.some(p => (p.type === 'bush' || p.type === 'tho
 function huntNote(text) { HUNT.msg = text; HUNT.msgT = 2.2; }
 function stepHunter(u, dt, h) {
   const dx = h.x - u.x, dy = h.y - u.y, d = Math.hypot(dx, dy);
-  const view = HUNT.hidden ? 50 : (h.running ? 230 : 165), sees = d < 52 || (d < view && lineClear(u.x, u.y, h.x, h.y));
-  if (sees && h.roll <= 0 || (sees && d < 40)) { if (u.mode !== 'chase') { u.alert = 0.8; if (d < 400) tone(900, 500, 0.22, 0.16, 'square'); } u.mode = 'chase'; u.lx = h.x; u.ly = h.y; u.search = 5; }
-  else if (u.mode === 'chase') { u.mode = 'search'; }
+  const D = DIFFS[HUNT.diff], view = HUNT.hidden ? 50 : (h.running ? D.vr : D.vw), sees = d < 52 || (d < view && lineClear(u.x, u.y, h.x, h.y));
+  u.seeT = sees ? (u.seeT || 0) + dt : Math.max(0, (u.seeT || 0) - dt * 2);
+  if ((sees && h.roll <= 0 && u.seeT > D.grace) || (sees && d < 40) || (u.mode === 'chase' && sees)) { if (u.mode !== 'chase') { u.alert = 0.8; if (d < 400) tone(900, 500, 0.22, 0.16, 'square'); } u.mode = 'chase'; u.lx = h.x; u.ly = h.y; u.search = 5; }
+  else if (u.mode === 'chase') { u.mode = 'search'; u.sweeps = 2; }
   let tx = u.wx, ty = u.wy, sp = 58;
-  if (u.mode === 'chase') { tx = h.x; ty = h.y; sp = 92; }
-  else if (u.mode === 'search') { tx = u.lx; ty = u.ly; sp = 80; u.search -= dt; if (Math.hypot(u.lx - u.x, u.ly - u.y) < 16 || u.search <= 0) { u.mode = 'wander'; u.wt = 0; } }
+  if (u.mode === 'chase') { tx = h.x; ty = h.y; sp = D.chase; }
+  else if (u.mode === 'search') { tx = u.lx; ty = u.ly; sp = D.search; u.search -= dt; if (Math.hypot(u.lx - u.x, u.ly - u.y) < 16) { if (u.sweeps > 0) { u.sweeps--; u.lx = clamp(u.lx + rand(-90, 90), 30, WORLD_W - 30); u.ly = clamp(u.ly + rand(-70, 70), 30, WORLD_H - 30); } else { u.mode = 'wander'; u.wt = 0; } } else if (u.search <= 0) { u.mode = 'wander'; u.wt = 0; } }
   else { u.wt -= dt; if (u.wt <= 0 || Math.hypot(u.wx - u.x, u.wy - u.y) < 14) { const near = Math.random() < 0.28; const p = near ? { x: clamp(h.x + rand(-420, 420), 40, WORLD_W - 40), y: clamp(h.y + rand(-300, 300), 40, WORLD_H - 40) } : REACH[Math.random() * REACH.length | 0]; const q = Array.isArray(p) ? { x: p[0], y: p[1] } : p; if (reachSpot(q.x, q.y)) { u.wx = q.x; u.wy = q.y; } u.wt = rand(4, 9); } }
   u.alert -= dt; sp *= 1 + Math.min(0.12, HUNT.t / 900);
   let ax = tx - u.x, ay = ty - u.y; const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
@@ -842,15 +846,16 @@ function huntStep(dt) {
   const h = hero; if (HUNT.state !== 'play') return;
   HUNT.t += dt; if (HUNT.msgT > 0) HUNT.msgT -= dt;
   // stamina: running drains it, walking refills it
-  if (h.running && HUNT.canRun) HUNT.stam = Math.max(0, HUNT.stam - dt / 6.5); else HUNT.stam = Math.min(1, HUNT.stam + dt / (h.going ? 6 : 2.6));
+  if (h.running && HUNT.canRun) HUNT.stam = Math.max(0, HUNT.stam - dt / DIFFS[HUNT.diff].stam); else HUNT.stam = Math.min(1, HUNT.stam + dt / (h.going ? 6 : 2.6));
   if (HUNT.stam <= 0.01) HUNT.locked = 1.6; if (HUNT.locked > 0) HUNT.locked -= dt; HUNT.canRun = HUNT.locked <= 0;
   HUNT.hidden = Math.hypot(h.vx, h.vy) < 25 && (tuftNear(h.x, h.y, 16) >= 2 || bushNear(h.x, h.y));
   // more hunters as time goes on
-  if (HUNT.hunters.length < 3 && HUNT.t > 22 * HUNT.hunters.length) { spawnHunter(); huntNote('Another hunter!'); tone(300, 200, 0.4, 0.2, 'sawtooth'); }
+  if (HUNT.hunters.length < DIFFS[HUNT.diff].max && HUNT.t > DIFFS[HUNT.diff].gap * HUNT.hunters.length) { spawnHunter(); huntNote('Another hunter!'); tone(300, 200, 0.4, 0.2, 'sawtooth'); }
   for (const u of HUNT.hunters) { const d = stepHunter(u, dt, h); if (d < 10 && h.roll <= 0) { HUNT.state = 'lose'; tone(300, 70, 0.8, 0.3, 'sawtooth'); shake = 0.3; } }
+  { let nd = 1e9; for (const u of HUNT.hunters) nd = Math.min(nd, Math.hypot(u.x - h.x, u.y - h.y)); if (nd < 320) { HUNT.beat -= dt; if (HUNT.beat <= 0) { HUNT.beat = 0.25 + nd / 320 * 0.75; tone(90, 50, 0.16, 0.2 * (1 - nd / 360), 'sine'); tone(80, 45, 0.14, 0.16 * (1 - nd / 360), 'sine', 0.13); } } }
   // eyes
   for (const e of HUNT.eyes) if (!e.got && Math.hypot(e.x - h.x, e.y - h.y) < 18) { e.got = true; HUNT.got++; tone(700, 1500, 0.3, 0.25, 'triangle'); huntNote(HUNT.got < EYES_NEEDED ? 'Eye ' + HUNT.got + ' of ' + EYES_NEEDED : 'All eyes! Run to the stone circle!'); for (let i = 0; i < 14; i++) part({ x: e.x, y: e.y - 8, vx: rand(-60, 60), vy: rand(-70, -10), life: rand(0.4, 0.8), col: i % 2 ? '#8ffff0' : '#ffffff', size: 2 }); }
-  if (HUNT.got >= EYES_NEEDED && Math.hypot(h.x - CIRCLE.x, h.y - CIRCLE.y) < 46) { HUNT.state = 'win'; tone(500, 1200, 0.5, 0.3, 'triangle'); tone(900, 1800, 0.5, 0.25, 'triangle', 0.2); HUNT.best = HUNT.best ? Math.min(HUNT.best, HUNT.t) : HUNT.t; }
+  if (HUNT.got >= EYES_NEEDED && Math.hypot(h.x - CIRCLE.x, h.y - CIRCLE.y) < 46) { HUNT.state = 'win'; tone(500, 1200, 0.5, 0.3, 'triangle'); tone(900, 1800, 0.5, 0.25, 'triangle', 0.2); const k = DIFFS[HUNT.diff].n; BESTS[k] = BESTS[k] ? Math.min(BESTS[k], HUNT.t) : HUNT.t; HUNT.best = BESTS[k]; try { localStorage.setItem('mh_best', JSON.stringify(BESTS)); } catch (e) { } }
 }
 const _update0 = update;
 update = function (dt) {
@@ -873,6 +878,17 @@ function drawHuntWorld(camX, camY) {
   if (HUNT.got >= EYES_NEEDED && HUNT.state === 'play') { for (let i = 0; i < 3; i++) { const r = 20 + i * 12 + Math.sin(T * 4 + i) * 3; g.globalAlpha = 0.5 - i * 0.12; g.strokeStyle = i % 2 ? '#c8a0ff' : '#8ffff0'; g.lineWidth = 2; g.beginPath(); g.ellipse(X, Y, r * 1.4, r, 0, 0, TAU); g.stroke(); } g.globalAlpha = 0.25 + 0.1 * Math.sin(T * 6); blob(g, X, Y, 34, 24, '#b080ff'); g.globalAlpha = 1; }
   else if (HUNT.got < EYES_NEEDED) { g.globalAlpha = 0.18; blob(g, X, Y, 34, 24, '#404060'); g.globalAlpha = 1; }
 }
+const menuBtn = i => { const H_ = innerHeight, h = clamp(H_ * 0.11, 38, 58), gap = clamp(H_ * 0.025, 8, 14), w = Math.min(300, innerWidth - 40), y0 = H_ * 0.4; return { x: innerWidth / 2 - w / 2, y: y0 + i * (h + gap), w, h }; };
+function drawMini(cam, k) {
+  const mw = Math.min(150, innerWidth * 0.26), mh = mw * WORLD_H / WORLD_W, x = innerWidth - mw - 10, y = 10, sxk = mw / WORLD_W, syk = mh / WORLD_H;
+  sx.save(); sx.globalAlpha = 0.85; sx.fillStyle = '#10142a'; sx.fillRect(x - 2, y - 2, mw + 4, mh + 4); sx.fillStyle = '#2a5a34'; sx.fillRect(x, y, mw, mh);
+  sx.fillStyle = '#2f8cbc'; for (let yy = 0; yy < WORLD_H; yy += 60) sx.fillRect(x + riverX(yy) * sxk - 3, y + yy * syk, 6, 60 * syk + 1);
+  sx.globalAlpha = 1; const dot = (px_, py_, c, r) => { sx.fillStyle = c; sx.fillRect(x + px_ * sxk - r, y + py_ * syk - r, r * 2, r * 2); };
+  dot(CIRCLE.x, CIRCLE.y, HUNT.got >= EYES_NEEDED ? '#c8a0ff' : '#586088', 3);
+  for (const e of HUNT.eyes) if (!e.got) dot(e.x, e.y, '#6af0e0', 2.5);
+  for (const u of HUNT.hunters) if (u.mode === 'chase' || Math.hypot(u.x - hero.x, u.y - hero.y) < 300) dot(u.x, u.y, '#ff4a3a', 2.5);
+  dot(hero.x, hero.y, '#ffffff', 3); sx.restore();
+}
 function drawHunt() {
   const cam = camera(), k = S / DPR, W_ = innerWidth, H_ = innerHeight;
   sx.save(); sx.scale(DPR, DPR); sx.textAlign = 'left'; sx.textBaseline = 'middle'; sx.lineJoin = 'round';
@@ -883,25 +899,31 @@ function drawHunt() {
     const cx = W_ / 2, cy = H_ / 2, a = Math.atan2(syp - cy, sxp - cx), r = Math.min(cx, cy) - 26, ex = cx + Math.cos(a) * Math.min(r * W_ / H_, cx - 22), ey = cy + Math.sin(a) * r, d = Math.hypot(u.x - hero.x, u.y - hero.y);
     sx.save(); sx.translate(ex, ey); sx.rotate(a); sx.globalAlpha = d < 260 ? 1 : 0.55; sx.fillStyle = u.mode === 'chase' ? '#ff4a3a' : '#c8a0ff'; sx.strokeStyle = '#10142a'; sx.lineWidth = 3; sx.beginPath(); sx.moveTo(12, 0); sx.lineTo(-8, -9); sx.lineTo(-8, 9); sx.closePath(); sx.stroke(); sx.fill(); sx.restore();
   }
-  const pad = 12; txt('EYES ' + HUNT.got + ' / ' + EYES_NEEDED, pad, 20, 16, HUNT.got >= EYES_NEEDED ? '#8ffff0' : '#ffffff'); txt(Math.floor(HUNT.t / 60) + ':' + String(Math.floor(HUNT.t % 60)).padStart(2, '0'), pad, 42, 14, '#c9d0ff'); txt('HUNTERS ' + HUNT.hunters.length, pad, 62, 13, '#ff9a9a');
+  const pad = 12; if (HUNT.state !== 'menu') txt('EYES ' + HUNT.got + ' / ' + EYES_NEEDED, pad, 20, 16, HUNT.got >= EYES_NEEDED ? '#8ffff0' : '#ffffff'); if (HUNT.state !== 'menu') { txt(Math.floor(HUNT.t / 60) + ':' + String(Math.floor(HUNT.t % 60)).padStart(2, '0'), pad, 42, 14, '#c9d0ff'); txt('HUNTERS ' + HUNT.hunters.length, pad, 62, 13, '#ff9a9a'); }
   if (HUNT.hidden && HUNT.state === 'play') txt('HIDDEN', W_ / 2, 22, 15, '#8fd45a', 'center');
   else if (HUNT.state === 'play' && HUNT.hunters.some(u => u.mode === 'chase')) txt('RUN!', W_ / 2, 22, 18, '#ff4a3a', 'center');
   // stamina bar
   if (HUNT.state === 'play') { const w = 90, x = pad, y = H_ - 18; sx.fillStyle = '#10142a'; sx.fillRect(x - 2, y - 6, w + 4, 12); sx.fillStyle = HUNT.locked > 0 ? '#ff6a5a' : '#ffd23a'; sx.fillRect(x, y - 4, w * HUNT.stam, 8); txt('RUN', x + w + 10, y, 11, '#ffffff'); }
   if (HUNT.msgT > 0 && HUNT.state === 'play') txt(HUNT.msg, W_ / 2, H_ * 0.2, 17, '#ffe04a', 'center');
   if (HUNT.state === 'play' && HUNT.t < 7) { const a = clamp(1.4 - HUNT.t / 7 * 1.2, 0, 1); sx.globalAlpha = a; txt('MANHUNT: find 3 glowing eyes, then run to the stone circle!', W_ / 2, H_ * 0.32, clamp(W_ / 42, 12, 18), '#ffffff', 'center'); txt(touch ? 'drag to walk, ROLL to dodge a hunter' : 'WASD walk  SHIFT run  SPACE roll (rolling through a hunter is safe)', W_ / 2, H_ * 0.32 + 26, clamp(W_ / 56, 11, 14), '#c9d0ff', 'center'); sx.globalAlpha = 1; }
-  if (HUNT.state !== 'play') {
+  if (HUNT.state === 'play') drawMini(cam, k);
+  if (HUNT.state === 'menu') {
+    sx.fillStyle = 'rgba(8,12,30,0.7)'; sx.fillRect(0, 0, W_, H_); txt('FOREST MANHUNT', W_ / 2, H_ * 0.2, clamp(W_ / 13, 24, 48), '#ffe04a', 'center'); txt('Find 3 glowing eyes, then run to the stone circle.', W_ / 2, H_ * 0.2 + 40, clamp(W_ / 50, 12, 16), '#ffffff', 'center'); txt('Hide in tall grass. Roll through a hunter. Do not get caught!', W_ / 2, H_ * 0.2 + 64, clamp(W_ / 56, 11, 14), '#c9d0ff', 'center');
+    DIFFS.forEach((d, i) => { const r = menuBtn(i); sx.fillStyle = '#10142a'; sx.fillRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6); sx.fillStyle = ['#2c9a50', '#c8802a', '#a83a3a'][i]; sx.fillRect(r.x, r.y, r.w, r.h); txt((i + 1) + '  ' + d.n, r.x + r.w / 2, r.y + r.h / 2 - 6, 20, '#ffffff', 'center'); txt(BESTS[d.n] ? 'best ' + Math.floor(BESTS[d.n] / 60) + ':' + String(Math.floor(BESTS[d.n] % 60)).padStart(2, '0') : 'not won yet', r.x + r.w / 2, r.y + r.h / 2 + 14, 11, '#e8e8f4', 'center'); });
+    txt(touch ? 'tap a level to start' : 'press 1, 2 or 3 - or click', W_ / 2, H_ - 20, 14, '#ffe04a', 'center');
+  }
+  if (HUNT.state === 'win' || HUNT.state === 'lose') {
     sx.fillStyle = 'rgba(8,12,30,0.62)'; sx.fillRect(0, 0, W_, H_); const win = HUNT.state === 'win';
     txt(win ? 'YOU ESCAPED!' : 'CAUGHT!', W_ / 2, H_ * 0.38, clamp(W_ / 12, 26, 56), win ? '#8ffff0' : '#ff6a5a', 'center');
     txt((win ? 'Time ' : 'You lasted ') + Math.floor(HUNT.t / 60) + ':' + String(Math.floor(HUNT.t % 60)).padStart(2, '0') + (win && HUNT.best ? '   Best ' + Math.floor(HUNT.best / 60) + ':' + String(Math.floor(HUNT.best % 60)).padStart(2, '0') : ''), W_ / 2, H_ * 0.38 + 46, 18, '#ffffff', 'center');
-    txt(touch ? 'tap to play again' : 'press R or click to play again', W_ / 2, H_ * 0.38 + 80, 15, '#ffe04a', 'center');
+    txt(touch ? 'tap to play again (hold the menu: tap top-left)' : 'R or click = again    M = menu', W_ / 2, H_ * 0.38 + 80, 15, '#ffe04a', 'center');
   }
   sx.restore();
 }
 const _overlay0 = overlay; overlay = function () { _overlay0(); drawHunt(); };
-addEventListener('keydown', e => { if (e.code === 'KeyR' && HUNT.state !== 'play') huntReset(); });
-screenCv.addEventListener('pointerdown', () => { if (HUNT.state !== 'play' && HUNT.t > 0.5) huntReset(); });
-huntReset();
+addEventListener('keydown', e => { if (HUNT.state === 'menu') { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0) huntReset(i); return; } if (e.code === 'KeyR' && HUNT.state !== 'play') huntReset(); if (e.code === 'KeyM' && HUNT.state !== 'play') HUNT.state = 'menu'; });
+screenCv.addEventListener('pointerdown', e => { if (HUNT.state === 'menu') { for (let i = 0; i < 3; i++) { const r = menuBtn(i); if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { huntReset(i); return; } } return; } if (HUNT.state !== 'play' && HUNT.t > 0.5) { if (e.clientX < 90 && e.clientY < 90) HUNT.state = 'menu'; else huntReset(); } });
+huntReset(); HUNT.state = 'menu';
 window.MH = { HUNT, huntReset, REACH, START, hero, step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); } };
 
 let last = performance.now();
