@@ -574,7 +574,7 @@ function paintStage(d, R) {
   oc.putImageData(oimg, 0, 0); stage.outCv = ocv;
 }
 function drawOutside() {
-  const d = stage.def, t = stage.t; g.drawImage(stage.outCv, -PAD, -PAD);
+  const d = stage.def, t = stage.t; { const x0 = Math.max(-PAD, Math.floor(VIS.x0)), y0 = Math.max(-PAD, Math.floor(VIS.y0)), x1 = Math.min(SW + PAD, Math.ceil(VIS.x1)), y1 = Math.min(SH + PAD, Math.ceil(VIS.y1)); if (x1 > x0 && y1 > y0) g.drawImage(stage.outCv, x0 + PAD, y0 + PAD, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); }
   if (d.out === 'water' || d.out === 'mud') for (const [x, y, ph] of stage.glints) { const s = Math.sin(t * 1.8 + ph); if (s > 0.55) { px(g, x - 2, y + Math.round(Math.sin(t + ph) * 2), s > 0.85 ? 6 : 4, 1, d.out === 'mud' ? '#a8c070' : '#c8f8f8'); } }
   else if (d.out === 'lava') for (const [x, y, ph] of stage.glints) { const s = Math.sin(t * 2.3 + ph); if (s > 0.7) { px(g, x - 2, y, 5, 2, '#ffd23a'); if (s > 0.95) px(g, x, y - 3, 2, 2, '#fff2a8'); } }
   else if (d.out === 'void') for (const [x, y, ph] of stage.stars) { const s = Math.sin(t * 2 + ph); px(g, x, y, s > 0.4 ? 2 : 1, s > 0.4 ? 2 : 1, ph > 4 ? '#ffe8a8' : '#ffffff'); }
@@ -878,7 +878,7 @@ function drawGame() {
   labels.length = 0;
   const sh = shake > 0 && G.shakeOK > 0 ? Math.round(Math.sin(T * 90) * Math.min(shake, 0.25) * 6) : 0;
   g.save(); g.translate(sh + PAD, Math.round(sh * 0.5) + PAD); g.imageSmoothingEnabled = false;
-  drawOutside(); drawWaves(); g.drawImage(stage.groundCv, 0, 0); drawCoast();
+  drawOutside(); drawWaves(); { const x0 = Math.max(0, Math.floor(VIS.x0)), y0 = Math.max(0, Math.floor(VIS.y0)), x1 = Math.min(SW, Math.ceil(VIS.x1)), y1 = Math.min(SH, Math.ceil(VIS.y1)); if (x1 > x0 && y1 > y0) g.drawImage(stage.groundCv, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); } drawCoast();
   // things that fall in leave rings
   if (stage.def.fog) { g.globalAlpha = 0.1 + 0.04 * Math.sin(T); g.fillStyle = stage.def.fog; for (let i = 0; i < 6; i++) g.fillRect(-PAD, 20 + i * 55 + Math.sin(T * 0.6 + i) * 8, BW, 22); g.globalAlpha = 1; }
   drawGrass(); drawFun(); drawFx(true);
@@ -2511,9 +2511,21 @@ function demoCam() {
 function drawDemoBackdrop() {
   const W = innerWidth, H = innerHeight; if (!G.demo || !fighters.length) { menuBack(); return; }
   DEMO.t += 0.016; if (DEMO.t > DEMO.next) startDemo();
-  drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); if (!isCoarse()) popPass(a, b, vw, vh); sx.restore();
-  const g1 = sx.createLinearGradient(0, 0, 0, H); g1.addColorStop(0, 'rgba(6,8,22,0.78)'); g1.addColorStop(0.34, 'rgba(6,8,22,0.34)'); g1.addColorStop(0.7, 'rgba(6,8,22,0.34)'); g1.addColorStop(1, 'rgba(6,8,22,0.82)'); sx.fillStyle = g1; sx.fillRect(0, 0, W, H);
-  const rg = sx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,0.5)'); sx.fillStyle = rg; sx.fillRect(0, 0, W, H);
+  const coarse = isCoarse(); DEMO.f = (DEMO.f || 0) + 1;
+  if (coarse && DEMO.snap && DEMO.snap.width === screenCv.width && DEMO.snap.height === screenCv.height && (DEMO.f & 1)) {      // phones: the picture is redrawn 30 times a second, the fight itself still runs at full speed
+    sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(DEMO.snap, 0, 0); sx.restore();
+  } else {
+    drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); if (!coarse) popPass(a, b, vw, vh);
+    if (coarse) { if (!DEMO.snap || DEMO.snap.width !== screenCv.width || DEMO.snap.height !== screenCv.height) { DEMO.snap = document.createElement('canvas'); DEMO.snap.width = screenCv.width; DEMO.snap.height = screenCv.height; } DEMO.snap.getContext('2d').drawImage(screenCv, 0, 0); }
+    sx.restore();
+  }
+  // the dark shading over the battle is made once and reused (two full-screen gradients per frame are slow on phones)
+  const key = W + 'x' + H + '@' + DPR; if (!DEMO.ov || DEMO.ovKey !== key) {
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil(W * DPR)); cv.height = Math.max(1, Math.ceil(H * DPR)); const c = cv.getContext('2d'); c.scale(DPR, DPR);
+    const g1 = c.createLinearGradient(0, 0, 0, H); g1.addColorStop(0, 'rgba(6,8,22,0.78)'); g1.addColorStop(0.34, 'rgba(6,8,22,0.34)'); g1.addColorStop(0.7, 'rgba(6,8,22,0.34)'); g1.addColorStop(1, 'rgba(6,8,22,0.82)'); c.fillStyle = g1; c.fillRect(0, 0, W, H);
+    const rg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,0.5)'); c.fillStyle = rg; c.fillRect(0, 0, W, H); DEMO.ov = cv; DEMO.ovKey = key;
+  }
+  sx.drawImage(DEMO.ov, 0, 0, W, H);
 }
 
 
@@ -2653,11 +2665,11 @@ function controlsDraw() {
 
 // ---------------------------------------------------------------- aesthetics: soft shadows, wind, waves, light
 let VIS = { x0: -PAD, y0: -PAD, x1: SW + PAD, y1: SH + PAD };
-function setVis(sxw, syw, vw, vh) { VIS = { x0: sxw - PAD - 8, y0: syw - PAD - 8, x1: sxw - PAD + vw + 8, y1: syw - PAD + vh + 8 }; }
+function setVis(sxw, syw, vw, vh) { VIS = { x0: sxw - PAD - 28, y0: syw - PAD - 28, x1: sxw - PAD + vw + 28, y1: syw - PAD + vh + 28 }; }
 // light comes from the top left: the shadow is a little to the right and below, soft in three layers
 function softShadow(x, y, rx, ry, a) {
   a = a || 0.12; const col = 'rgba(0,0,0,' + a + ')';
-  blob(g, x + rx * 0.12, y, rx * 1.28, ry * 1.3, col); blob(g, x, y, rx, ry, col); blob(g, x - rx * 0.06, y, rx * 0.66, ry * 0.7, col);
+  blob(g, x + rx * 0.12, y, rx * 1.28, ry * 1.3, col); blob(g, x, y, rx, ry, col); if (!(G.demo && isCoarse())) blob(g, x - rx * 0.06, y, rx * 0.66, ry * 0.7, col);
 }
 let AES = null;
 const SWAYS = { grass: 1, mush: 1, purple: 1, jungle: 1 };
@@ -2711,7 +2723,7 @@ function drawCoast() {
 }
 // grass blades that lean in the wind
 function drawGrass() {
-  const d = stage.def; if (!SWAYS[d.surf] || !aesOk()) return; const t = stage.t, C = AES.C;
+  const d = stage.def; if (!SWAYS[d.surf] || (G.demo && isCoarse()) || !aesOk()) return; const t = stage.t, C = AES.C;
   const dk = C[2], lt = C[3], md = C[1];
   for (const b of AES.blades) {
     const x = b[0], y = b[1]; if (x < VIS.x0 || x > VIS.x1 || y < VIS.y0 || y > VIS.y1 + 6) continue;
@@ -2722,7 +2734,7 @@ function drawGrass() {
 const FLOATY = { snow: 'snow', ice: 'snow', sand: 'dust', lava: 'ember', grass: 'pollen', mush: 'spore', purple: 'spore', grave: 'dust', rock: 'dust', moon: 'dust' };
 // a few specks drifting through the air
 function drawAmbient() {
-  const d = stage.def, kind = d.out === 'lava' ? 'ember' : FLOATY[d.surf]; if (!kind) return; const t = stage.t, W = VIS.x1 - VIS.x0, H = VIS.y1 - VIS.y0;
+  if (G.demo && isCoarse()) return; const d = stage.def, kind = d.out === 'lava' ? 'ember' : FLOATY[d.surf]; if (!kind) return; const t = stage.t, W = VIS.x1 - VIS.x0, H = VIS.y1 - VIS.y0;
   const n = kind === 'snow' ? 34 : 22;
   for (let i = 0; i < n; i++) {
     const h1 = hash(i, 5), h2 = hash(i + 40, 9), h3 = hash(i + 80, 2); let x, y, col, a = 0.55, w = 1;
@@ -3450,6 +3462,11 @@ function chatMenuUi() {      // the CHAT buttons of the menus
   chatOverlay();
 }
 
+// the game's maker: the signed-in account named IRIZARRY12 has every fighter and the top rank unlocked (account names are unique on the server, so nobody else can have it)
+const OWNER_NAME = 'IRIZARRY12';
+const ownerOn = () => !!(Acct.user && Acct.profile && String(Acct.profile.username).toUpperCase() === OWNER_NAME);
+function ownerTick() { if (!ownerOn()) return; if (RankState.peak < 7) RankState.peak = 7; if (RankState.pts < RANK_AT[7]) RankState.pts = RANK_AT[7]; }
+
 // ================================================================ 60 MORE GIFT ITEMS: six new kinds x 9 elements, plus six silly one-offs
 const NEWARCH = new Set(['wave', 'ring', 'rush', 'vortex', 'ward', 'mines', 'oneoff']);
 const _iconFor0 = iconFor;
@@ -3731,13 +3748,13 @@ buildStage(0); acctStart(); if (LANG_NEW) { G.scene = 'lang'; LANGUI.from = 'fir
 let last = performance.now();
 let errCount = 0;
 function frame(now) {
-  try { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (CGB) cgbSync(); settingsTick(); update(dt); render(); errCount = 0; }
+  try { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (CGB) cgbSync(); settingsTick(); ownerTick(); update(dt); render(); errCount = 0; }
   catch (e) { errCount++; try { console.error(e); screenCv.width = screenCv.width; } catch (e2) { } if (errCount > 20) { errCount = 0; try { if (BN.role) bnLeave(true); } catch (e3) { } G.scene = 'title'; G.paused = false; G.tut = null; fighters.length = 0; hits = []; } }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 window.BR = {
-  CHAT, chatClean, chatSubmit, chatOverlay, chatOpen, roomChatOn, dmOn, nameBad, safeName, ChatFilter, chatHostGot, chatClientGot, tr, setLang, LANGS, TR_ROWS, SET, openSettings, closeSettings, canonKey, keyRebuild, ACTIONS, SETUI, pad, startOffline, setOffMode, OFF_MODES, cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  ownerTick, ownerOn, OWNER_NAME, RankState, CHAT, chatClean, chatSubmit, chatOverlay, chatOpen, roomChatOn, dmOn, nameBad, safeName, ChatFilter, chatHostGot, chatClientGot, tr, setLang, LANGS, TR_ROWS, SET, openSettings, closeSettings, canonKey, keyRebuild, ACTIONS, SETUI, pad, startOffline, setOffMode, OFF_MODES, cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
