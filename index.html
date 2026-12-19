@@ -2397,7 +2397,7 @@ function onlineScreen() {
   button(lx + 10, y0 + 30, pw - 20, bh, 'MAKE A ROOM  (UP TO 6)', '#2c9a50', () => { bnCreate(); }, small ? 12 : 14); button(lx + 10, y0 + 30 + bh + gap, pw - 20, bh, 'MAKE A PARTY  (UP TO 3)', '#c8802a', () => { bnCreate(null, 3, 'party'); }, small ? 12 : 14); button(lx + 10, y0 + 30 + 2 * (bh + gap), pw - 20, bh, 'JOIN WITH A CODE', '#3a5a9a', () => askText('TYPE THE ROOM OR PARTY CODE', '', 5, 'code', c => bnJoin(c)), small ? 12 : 14);
   write('Friends games never change your rank.', lx + pw / 2, y0 + 30 + 3 * (bh + gap) + 6, '#9aa4d8', small ? 9 : 10);
   rankBadge(rx + 10, y0 + 28, pw - 20); hits.push({ x: rx + 10, y: y0 + 28, w: pw - 20, h: 34, fn: () => openRank('online') }); const bw3 = (pw - 20 - 12) / 3; ['1v1', '2v2', '3v3'].forEach((t, i) => button(rx + 10 + i * (bw3 + 6), y0 + 28 + 34 + gap, bw3, bh + 6, t, '#c8802a', () => rqStart(i + 1), small ? 14 : 17));
-  { const fy = y0 + 28 + 34 + gap + bh + 6 + 8; button(rx + 10, fy, pw - 20, bh, 'FFA  -  FREE FOR ALL (6 PLAYERS)', '#a83a8a', () => rqStart(0), small ? 12 : 14); write('Win to climb, lose to drop.', rx + pw / 2, fy + bh + (small ? 12 : 16), '#9aa4d8', small ? 10 : 11); write('Higher ranks unlock more fighters.', rx + pw / 2, fy + bh + (small ? 25 : 32), '#9aa4d8', small ? 10 : 11); }
+  { const fy = y0 + 28 + 34 + gap + bh + 6 + 8; button(rx + 10, fy, pw - 20, bh, 'FFA  -  FREE FOR ALL (6 PLAYERS)', '#a83a8a', () => rqStart(0), small ? 12 : 14); const by2 = fy + bh + 6, hw = (pw - 26) / 2; button(rx + 10, by2, hw, bh, 'KING OF THE HILL', '#a86a1a', () => nqStart('koth'), small ? 10 : 12); button(rx + 16 + hw, by2, hw, bh, 'TOURNAMENT', '#7a3ac8', () => nqStart('cup'), small ? 11 : 13); write('These two never change your rank.', rx + pw / 2, by2 + bh + (small ? 11 : 16), '#9aa4d8', small ? 9 : 11); }
   const by = H - (small ? 46 : 58), n = 4, bw = Math.min(150, (W - 20 - (n - 1) * 6) / n), x0 = mid - (n * bw + (n - 1) * 6) / 2, h = small ? 32 : 40;
   button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12); button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { if (nameBad(String(t).toUpperCase())) { BN.err = 'Please pick a different name'; return; } BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
   button(x0 + 2 * (bw + 6), by, bw, h, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 12); button(x0 + 3 * (bw + 6), by, bw, h, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') : 'SIGN IN', '#3a5a9a', () => { if (Acct.user) { G.scene = 'friends'; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 12);
@@ -2406,9 +2406,10 @@ function onlineScreen() {
 
 // ---------------------------------------------------------------- every match lasts at most 8 minutes: then the most hearts wins
 const MATCH_SECS = 480;
-const matchLeft = () => Math.max(0, (G.koth ? KOTH_SECS : MATCH_SECS) - (stage.t || 0));
+const matchSecs = () => (G.koth ? KOTH_SECS : G.tourLive && isCupNet() ? CUP_LIMIT : MATCH_SECS);
+const matchLeft = () => Math.max(0, matchSecs() - (stage.t || 0));
 function matchClock() {
-  if (G.over || G.tut || G.demo || G.koth || G.scene !== 'play' || BN.role === 'client') return; if ((stage.t || 0) < MATCH_SECS) return;
+  if (G.over || G.tut || G.demo || G.koth || G.scene !== 'play' || BN.role === 'client') return; if ((stage.t || 0) < matchSecs()) return;
   const all = fighters.filter(f => f.kind !== 'wild'); if (all.length < 2) return;
   const score = f => (G.hl ? Math.max(0, f.hearts === undefined ? G.hl : f.hearts) * 1000 : (f.kos | 0) * 1000) - Math.min(900, f.pct || 0) + (f.out ? -5000 : 0) + (f === fighters[0] ? 0.001 : 0);
   let order;
@@ -3768,7 +3769,7 @@ function faceDraw(ci, cx, feetY, sc, happy) {
 const _startStageM = startStage;
 startStage = function (i) { G.koth = null; G.tourLive = null; _startStageM(i); };
 const _restartM = restartMatch;
-restartMatch = function (i) { if (G.tourLive) return; if (G.koth) { startKoth(i); return; } _restartM(i); };      // a cup match cannot be restarted
+restartMatch = function (i) { if (G.tourLive) return; if (G.koth) { if (BN.role === 'host') kothHostStart(i); else if (!BN.role) startKoth(i); return; } _restartM(i); };      // a cup match cannot be restarted
 
 // ================================================================ KING OF THE HILL
 const inHill = f => { const h = G.koth.hill, dx = (f.x - h.x) / HILL_RX, dy = (f.y - h.y) / HILL_RY; return dx * dx + dy * dy < 1; };
@@ -3791,10 +3792,13 @@ function hillTry(prev, reach) {
   return null;
 }
 function startKoth(i) {
-  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode };
+  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode, target: G.target };
   G.zombies = 0; G.hearts = 0; G.teamMode = null; G.ranked = 0; G.botMatch = false; G.ffa = false; G.target = 9999;
-  startStage(i); addBots(5); G.teams = 0; for (const f of fighters) { f.team = undefined; f.koth = 0; f.inv = 1.5; }
-  spread(6); scaleAI(); G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode;
+  startStage(i); addBots(5); G.teams = 0; kothSetup(); G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode; G.target = keep.target;
+}
+function kothSetup() {
+  for (const f of fighters) { f.team = undefined; f.koth = 0; f.inv = 1.5; }
+  spread(6); scaleAI();
   G.koth = { reach: walkable(), hill: null, left: KOTH_MOVE, owner: null, contested: false, pts: 0 }; G.koth.hill = hillSpot(null);
   popText(SW / 2, 74, 'KING OF THE HILL', '#ffe04a', true);
 }
@@ -3802,7 +3806,7 @@ const kothOrder = () => fighters.filter(f => f.kind !== 'wild').slice().sort((a,
 function kothWin() {
   const order = kothOrder(), winner = order[0];
   G.hl = 1; for (const f of fighters) { f.hearts = 1; f.out = false; }      // the podium takes over from here
-  G.over = { winner, t: 0, pod: order, koth: true }; popText(SW / 2, 80, winner === fighters[0] ? 'YOU WIN!' : winner.name + ' WINS!', '#ffe04a', true);
+  G.over = { winner, t: 0, pod: order, koth: true }; _o.popText(SW / 2, 80, winner === fighters[0] ? 'YOU WIN!' : winner.name + ' WINS!', '#ffe04a', true);
   [523, 659, 784, 1047].forEach((fr, i) => tone(fr, fr, 0.25, 0.14, 'square', i * 0.1)); statsRecord(winner);
 }
 function kothStep(dt) {
@@ -3810,7 +3814,7 @@ function kothStep(dt) {
   K.left -= dt; if (K.left <= 0 || !hillOk(K.hill.x, K.hill.y)) { K.hill = hillSpot(K.hill); K.left = KOTH_MOVE; popText(K.hill.x, K.hill.y - 30, 'THE HILL MOVED!', '#8ffff0', true); tone(500, 1000, 0.3, 0.2, 'triangle'); }
   const on = fighters.filter(f => f.kind !== 'wild' && alive(f) && inHill(f));
   K.owner = on.length === 1 ? on[0] : null; K.contested = on.length > 1;
-  if (K.owner) { const o = K.owner, was = Math.floor(o.koth || 0); o.koth = (o.koth || 0) + dt; if (Math.floor(o.koth) > was && o === fighters[0]) tone(700 + o.koth * 12, 900 + o.koth * 12, 0.08, 0.08, 'square'); if (o.koth >= KOTH_GOAL) { o.koth = KOTH_GOAL; kothWin(); return; } }
+  if (K.owner) { const o = K.owner, was = Math.floor(o.koth || 0); o.koth = (o.koth || 0) + dt; if (Math.floor(o.koth) > was && o === fighters[0]) _o.tone(700 + o.koth * 12, 900 + o.koth * 12, 0.08, 0.08, 'square'); if (o.koth >= KOTH_GOAL) { o.koth = KOTH_GOAL; kothWin(); return; } }
   if (stage.t >= KOTH_SECS) kothWin();
 }
 const _checkWinM = checkWin;
@@ -3879,15 +3883,15 @@ function newCup() {
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5), used = new Set([G.chr]), ents = [{ name: 'YOU', ci: G.chr, you: true, power: 1 }];
   while (ents.length < 8) { const ci = randChar(Math.min(7, RankState.peak + 2)); if (used.has(ci)) continue; used.add(ci); ents.push({ name: names[ents.length], ci, main: 'sword', alt: Math.random() < 0.5 ? 'spear' : 'bow', power: 0.7 + Math.random() * 0.6 }); }
   const order = ents.map((e, i) => i).sort(() => Math.random() - 0.5);
-  G.tour = { ents, rounds: [[0, 1, 2, 3].map(m => newMatch(order[m * 2], order[m * 2 + 1])), [newMatch(null, null), newMatch(null, null)], [newMatch(null, null)]], round: 0, champion: null, outRound: -1, trophySeen: false, counted: false, shownAt: 0, arenas: [0, 1, 2].map(() => Math.random() * STAGES.length | 0) };
+  G.tour = { me: 0, ents, rounds: [[0, 1, 2, 3].map(m => newMatch(order[m * 2], order[m * 2 + 1])), [newMatch(null, null), newMatch(null, null)], [newMatch(null, null)]], round: 0, champion: null, outRound: -1, trophySeen: false, counted: false, shownAt: 0, arenas: [0, 1, 2].map(() => Math.random() * STAGES.length | 0) };
 }
-const myMatch = () => { const C = G.tour; if (!C || C.outRound >= 0 || C.champion != null) return null; return C.rounds[C.round].find(m => (m.a === 0 || m.b === 0) && m.w == null) || null; };
+const myMatch = () => { const C = G.tour; if (!C || C.outRound >= 0 || C.champion != null) return null; return C.rounds[C.round].find(m => (m.a === C.me || m.b === C.me) && m.w == null) || null; };
 const revealed = m => m.w != null && T >= m.at;
 const cupBusy = () => !!G.tour && G.tour.rounds.some(r => r.some(m => m.w != null && T < m.at));
 function setResult(r, i, w, sa, sb, at) {
   const C = G.tour, m = C.rounds[r][i]; m.w = w; m.sa = sa; m.sb = sb; m.at = at;
   if (r < 2) { const n = C.rounds[r + 1][i >> 1]; if (i & 1) n.b = w; else n.a = w; } else C.champion = w;
-  if ((m.a === 0 || m.b === 0) && w !== 0) C.outRound = r;
+  if ((m.a === C.me || m.b === C.me) && w !== C.me) C.outRound = r;
 }
 function simMatch(r, i, at) {
   const C = G.tour, m = C.rounds[r][i]; if (m.w != null) return; const A = C.ents[m.a], B = C.ents[m.b], pa = Math.pow(A.power, 2.4), aw = Math.random() < pa / (pa + Math.pow(B.power, 2.4)), h = 1 + (Math.random() * 3 | 0);
@@ -3897,10 +3901,10 @@ function simMatch(r, i, at) {
 function finishRound(delay) {
   const C = G.tour, r = C.round; let n = 0; for (let i = 0; i < C.rounds[r].length; i++) if (C.rounds[r][i].w == null) simMatch(r, i, T + delay + 0.8 * n++);
   if (r < 2) C.round = r + 1;
-  if (C.champion != null && !C.counted) { C.counted = true; if (C.champion === 0) { CUP.wins++; try { localStorage.setItem('dd_brawl_cups', String(CUP.wins)); } catch (e) { } } }
+  if (C.champion != null && !C.counted) { C.counted = true; if (C.champion === C.me) { CUP.wins++; try { localStorage.setItem('dd_brawl_cups', String(CUP.wins)); } catch (e) { } } }
 }
 function playCupMatch() {
-  const C = G.tour, m = myMatch(); if (!m) return; const r = C.round, e = C.ents[m.a === 0 ? m.b : m.a];
+  const C = G.tour, m = myMatch(); if (!m) return; const r = C.round, e = C.ents[m.a === C.me ? m.b : m.a];
   const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode };
   G.zombies = 0; G.hearts = 3; G.teamMode = null; G.ranked = 0; G.botMatch = false; G.ffa = false;
   startStage(C.arenas[r]);
@@ -3911,13 +3915,14 @@ function playCupMatch() {
   popText(SW / 2, 74, ROUND_ONE[r], '#ffe04a', true);
 }
 function cupRecord() {
+  if (G.tour.net) { cupNetRecord(); return; }
   const C = G.tour, r = G.tourLive.r, i = C.rounds[r].findIndex(m => m.a === 0 || m.b === 0), m = C.rounds[r][i], me = fighters[0], foe = fighters.find(f => f !== me && f.kind !== 'wild'), won = G.over.winner === me;
   const h = (f, win) => win ? Math.max(1, (f && f.hearts) | 0) : Math.max(0, Math.min(2, (f && f.hearts) | 0));
   const mine = h(me, won), his = h(foe, !won), foeI = m.a === 0 ? m.b : m.a;
   setResult(r, i, won ? 0 : foeI, m.a === 0 ? mine : his, m.a === 0 ? his : mine, T + 0.5);
   clearMatch(); finishRound(1.4); goScene('tour');
 }
-function openCup() { if (!G.tour) newCup(); goScene('tour'); }
+function openCup() { if (G.tour && G.tour.net) cupLeave(); if (!G.tour) newCup(); goScene('tour'); }
 function cupBox(x, y, w, rh, r, i) {
   const C = G.tour, m = C.rounds[r][i], done = revealed(m), mine = m === myMatch() && !cupBusy();
   const known = s => { const id = s ? m.b : m.a; if (id == null) return null; if (r > 0 && !revealed(C.rounds[r - 1][i * 2 + s])) return null; return id; };
@@ -3930,7 +3935,7 @@ function cupBox(x, y, w, rh, r, i) {
     const e = C.ents[id], sc = rh / 36, face = w >= 80;
     if (face) { sx.save(); sx.beginPath(); sx.rect(x + 2, yy, rh + 2, rh); sx.clip(); faceDraw(e.ci, x + 3 + rh / 2, yy + rh - 1, sc, false); sx.restore(); }
     const tx = x + (face ? rh + 7 : 6), room = w - (tx - x) - 16; let fs = clamp(Math.round(w / 10), 10, 13), name = e.name; sx.font = 'bold ' + fs + 'px ' + UIFONT; while (fs > 10 && sx.measureText(tr(name)).width > room) { fs--; sx.font = 'bold ' + fs + 'px ' + UIFONT; } while (name.length > 3 && !e.you && sx.measureText(name).width > room) name = name.slice(0, -1);
-    write(name, tx, yy + rh / 2 + 1, lose ? '#7a82a8' : e.you ? '#ffe04a' : '#ffffff', fs, 'left');
+    write(name, tx, yy + rh / 2 + 1, lose ? '#7a82a8' : e.you ? '#ffe04a' : e.id ? '#8ffff0' : '#ffffff', fs, 'left');
     if (done) write(String(s ? m.sb : m.sa), x + w - 9, yy + rh / 2 + 1, win ? '#9be15d' : '#7a82a8', 13);
     if (lose) { sx.fillStyle = 'rgba(122,130,168,0.8)'; sx.fillRect(tx, yy + rh / 2, Math.min(room, sx.measureText(name).width), 1); }
   }
@@ -3938,14 +3943,17 @@ function cupBox(x, y, w, rh, r, i) {
 }
 function cupScreen() {
   if (!G.tour) newCup(); const C = G.tour, W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2; menuBack();
-  if (C.champion == null) C.ents[0].ci = G.chr;
+  if (C.champion == null && !C.net) C.ents[0].ci = G.chr;
   const champ = C.champion != null && revealed(C.rounds[2][0]), busy = cupBusy(), mine = myMatch();
-  write('THE KNOCKOUT CUP', mid, small ? 15 : 26, '#ffe04a', small ? 19 : 28);
+  write(C.net ? 'ONLINE KNOCKOUT CUP' : 'THE KNOCKOUT CUP', mid, small ? 15 : 26, '#ffe04a', small ? 19 : 28);
   if (CUP.wins > 0 && W >= 640) write('CUPS WON: ' + CUP.wins, W - 12, small ? 15 : 26, '#8ffff0', 12, 'right');
   let line, lc = '#ffffff';
-  if (champ) { line = C.champion === 0 ? 'YOU WON THE CUP!' : C.ents[C.champion].name + ' WINS THE CUP!'; lc = '#ffe04a'; }
+  if (champ) { line = C.champion === C.me ? 'YOU WON THE CUP!' : C.ents[C.champion].name + ' WINS THE CUP!'; lc = '#ffe04a'; }
   else if (busy) line = 'The results are coming in...';
-  else if (mine) line = 'YOUR NEXT RIVAL: ' + C.ents[mine.a === 0 ? mine.b : mine.a].name;
+  else if (mine && C.net && G.nm) line = 'Connecting to your rival...';
+  else if (mine && C.net && C.playKey === C.round) line = 'YOUR MATCH STARTS IN ' + Math.max(1, Math.ceil((C.playAt - netNow()) / 1000));
+  else if (mine) line = 'YOUR NEXT RIVAL: ' + C.ents[mine.a === C.me ? mine.b : mine.a].name;
+  else if (C.outRound < 0) line = 'Waiting for the other matches...';
   else { line = 'You were knocked out. See who wins it!'; lc = '#ff8a8a'; }
   write(line, mid, small ? 34 : 56, lc, small ? 11 : 15);
   // the chart: quarter-finals on the outside, the final in the middle
@@ -3962,8 +3970,9 @@ function cupScreen() {
   if (W >= 640) { write('QUARTER-FINALS', colX(0) + bw / 2, top - 6, '#c9d0ff', 11); write('QUARTER-FINALS', colX(4) + bw / 2, top - 6, '#c9d0ff', 11); write('SEMI-FINALS', colX(1) + bw / 2, yS - rh - 16, '#c9d0ff', 11); write('SEMI-FINALS', colX(3) + bw / 2, yS - rh - 16, '#c9d0ff', 11); }
   // buttons
   const by = H - (small ? 44 : 60), bh = small ? 34 : 44, n = 3, b = Math.min(210, (W - 32) / n), bx = k => mid - (b * n + 16) / 2 + k * (b + 8);
+  if (C.net && !champ) { if (mine && !busy) write('YOUR NEXT RIVAL: ' + C.ents[mine.a === C.me ? mine.b : mine.a].name, mid, by - 10, '#c9d0ff', small ? 10 : 13); button(mid - b / 2, by, b, bh, 'LEAVE THE CUP', '#8a2a3a', () => { netLeave(); bnLeave(true); goScene('online'); }, 13); return; }
   button(bx(0), by, b, bh, 'MENU', '#3a3f58', () => goScene('title'), 13);
-  if (champ) { button(bx(1), by, b, bh, 'NEW CUP', '#3a5a9a', () => { newCup(); hits = []; }, 14); button(bx(2), by, b, bh, 'SEE THE TROPHY', '#c8802a', openTrophy, 15); if (!C.trophySeen && T - C.rounds[2][0].at > 2.6) openTrophy(); }
+  if (champ) { button(bx(1), by, b, bh, 'NEW CUP', '#3a5a9a', () => { if (C.net) nqStart('cup'); else { newCup(); hits = []; } }, 14); button(bx(2), by, b, bh, 'SEE THE TROPHY', '#c8802a', openTrophy, 15); if (!C.trophySeen && T - C.rounds[2][0].at > 2.6) openTrophy(); }
   else if (!busy && mine) {
     if (C.round === 0) button(bx(1), by, b, bh, 'FIGHTER', '#3a5a9a', () => { G.charBack = 'tour'; goScene('chars'); }, 13); else button(bx(1), by, b, bh, 'NEW CUP', '#3a5a9a', () => { newCup(); hits = []; }, 13);
     button(bx(2), by, b, bh, C.round === 2 ? 'PLAY THE FINAL' : 'PLAY ' + ROUND_ONE[C.round], '#2c9a50', playCupMatch, 15);
@@ -3987,7 +3996,7 @@ const TRO = { t0: 0, conf: [], fire: [], played: {}, last: 0 };
 function openTrophy() { if (!G.tour || G.tour.champion == null) return; G.tour.trophySeen = true; TRO.t0 = T; TRO.conf = []; TRO.fire = []; TRO.played = {}; TRO.last = T; goScene('trophy'); }
 function trophyScreen() {
   const C = G.tour; if (!C || C.champion == null) { goScene('title'); return; }
-  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2, u = T - TRO.t0, dt = clamp(T - TRO.last, 0, 0.1), champ = C.ents[C.champion], won = C.champion === 0; TRO.last = T;
+  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2, u = T - TRO.t0, dt = clamp(T - TRO.last, 0, 0.1), champ = C.ents[C.champion], won = C.champion === C.me; TRO.last = T;
   sx.fillStyle = '#05060f'; sx.fillRect(0, 0, W, H);
   const roadY = H - (small ? 58 : 82), roomTop = small ? 62 : H * 0.09 + 54, roomBot = roadY - (small ? 24 : 34), ts = clamp(Math.min((roomBot - roomTop) / 80, W * 0.3 / 66), 1, 3.4), base = roomBot - 11 * ts, cy = base - 33 * ts, up = clamp((u - 1.6) / 1.0, 0, 1), ease = 1 - Math.pow(1 - up, 3), lit = u > 2.6;
   const gg = sx.createRadialGradient(mid, cy, 8, mid, cy, Math.max(W, H) * 0.65); gg.addColorStop(0, lit ? 'rgba(150,110,30,0.85)' : 'rgba(70,60,130,0.55)'); gg.addColorStop(1, 'rgba(5,6,15,0)'); sx.fillStyle = gg; sx.fillRect(0, 0, W, H);
@@ -4006,7 +4015,7 @@ function trophyScreen() {
     const sc = ts * 0.9, hop = Math.abs(Math.sin(T * 6)) * 12, fx_ = mid - 36 * ts - 15 * sc, fx2 = mid + 36 * ts + 15 * sc;
     faceDraw(champ.ci, fx_, base + 11 * ts - hop, sc, true);
     { const w2 = 6 * sc, ky = base + 11 * ts - hop - 30 * sc; sx.fillStyle = OUT; sx.fillRect(fx_ - w2 - 2, ky - 2, w2 * 2 + 4, w2 * 0.7 + 4); sx.fillStyle = '#ffcf4a'; sx.fillRect(fx_ - w2, ky, w2 * 2, w2 * 0.7); for (let q = -1; q <= 1; q++) sx.fillRect(fx_ + q * w2 * 0.7 - 2, ky - w2 * 0.55, 4, w2 * 0.6); }
-    if (!won) { faceDraw(C.ents[0].ci, fx2, base + 11 * ts, sc * 0.75, false); write('YOU', fx2, base + 11 * ts + 9, '#ffffff', 11); }
+    if (!won) { faceDraw(C.ents[C.me].ci, fx2, base + 11 * ts, sc * 0.75, false); write('YOU', fx2, base + 11 * ts + 9, '#ffffff', 11); }
     const sz = Math.min(small ? 30 : 46, W / 15) * (1 + Math.sin(T * 5) * 0.03);
     write(won ? 'YOU WON THE CUP!' : champ.name + ' WINS THE CUP!', mid, small ? 26 : H * 0.09, '#ffe04a', sz);
     write('CHAMPION: ' + champ.name, mid, small ? 49 : H * 0.09 + 36, '#ffffff', small ? 12 : 17);
@@ -4024,7 +4033,7 @@ function trophyScreen() {
     const by = H - (small ? 42 : 58), bh = small ? 34 : 42, b = Math.min(190, (W - 32) / 3);
     button(mid - b * 1.5 - 8, by, b, bh, 'MENU', '#3a3f58', () => goScene('title'), 13);
     button(mid - b / 2, by, b, bh, 'SEE BRACKET', '#3a5a9a', () => goScene('tour'), 13);
-    button(mid + b / 2 + 8, by, b, bh, 'NEW CUP', '#2c9a50', () => { newCup(); goScene('tour'); }, 14);
+    button(mid + b / 2 + 8, by, b, bh, 'NEW CUP', '#2c9a50', () => { if (C.net) nqStart('cup'); else { newCup(); goScene('tour'); } }, 14);
   }
 }
 
@@ -4082,15 +4091,15 @@ function rankResult(x, y, w, O) {
 // ---------------------------------------------------------------- the game moves: hill points, cup results
 const _updateM = update;
 update = function (dt) {
-  if (BN.role) { G.koth = null; G.tourLive = null; }
+  if (BN.role && !G.nm && !(G.koth && G.scene === 'play')) { G.koth = null; G.tourLive = null; }
   _updateM(dt);
   if (G.scene !== 'play' || G.demo || G.paused || replay) return;
-  if (G.koth) kothStep(dt);
+  if (G.koth && BN.role !== 'client') kothStep(dt);
   if (G.tourLive && G.over && G.over.t > 2.6) cupRecord();
 };
 const _titleM = titleScreen;
 titleScreen = function () {
-  if (G.koth || G.tourLive) clearMatch(); G.charBack = null;
+  if (G.koth || G.tourLive) clearMatch(); G.charBack = null; if (G.tour && G.tour.net) cupLeave();
   _titleM();
   const W = innerWidth, H = innerHeight, bw = Math.min(200, (W - 30) / 2), y = H - 132;
   button(W / 2 - bw - 5, y, bw, 32, 'KING OF THE HILL', '#a86a1a', () => goScene('koth'), 13);
@@ -4101,7 +4110,250 @@ addEventListener('keydown', e => {
   if (e.repeat || ASK.open || CONF.open) return; const c = canonKey(e.code); if (c !== 'Escape') return;
   if (G.scene === 'koth' || G.scene === 'tour' || G.scene === 'trophy') goScene('title'); else if (G.scene === 'rank') goScene(ROAD.from);
 });
-window.BRM = { KOTH_GOAL, KOTH_SECS, CUP, startKoth, kothStep, inHill, hillOk, walkable, newCup, myMatch, playCupMatch, finishRound, openCup, openTrophy, openRank, rankResult, goScene, revealed, cupBusy, clearMatch, TRO, T: () => T };
+window.BRM = { nqStart, netLeave, netTick, cupNetBegin, netSet, KOTH_GOAL, KOTH_SECS, CUP, startKoth, kothStep, inHill, hillOk, walkable, newCup, myMatch, playCupMatch, finishRound, openCup, openTrophy, openRank, rankResult, goScene, revealed, cupBusy, clearMatch, TRO, T: () => T };
+
+// ================================================================ ONLINE King of the Hill and ONLINE knockout cup, with random players (no rank points; computer players fill empty spots)
+if (typeof window !== 'undefined' && window.DD_FAKEMQTT) MQTTWS = window.DD_FAKEMQTT;      // tests: an in-memory message service
+G.nq = null; G.nm = null;      // nq = the search for players, nm = the room being set up or played
+const netNow = () => G.fakeNow || Date.now();
+const hashInt = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const seedRand = s => { const R = rng(hashInt(s) % 2147483000 + 1); R(); R(); return R; };
+const isCupNet = () => !!(G.tour && G.tour.net);
+const CUP_LIMIT = 180, GONE_MS = 30000, CONNECT_MS = 35000;
+
+// ---------------------------------------------------------------- finding players: the one who waited longest decides who is in, and tells everybody
+function nqStop() { const q = G.nq; G.nq = null; if (q && q.rt) { try { q.rt.close(); } catch (e) { } } }
+function netLeave() { nqStop(); cupLeave(); if (G.nm) { G.nm = null; bnLeave(true); } }
+function nqStart(mode) {
+  netLeave(); bnLeave(true); clearMatch(); BN.err = '';
+  const q = G.nq = { mode, N: mode === 'koth' ? 6 : 8, me: bnId(), at: netNow(), t0: netNow(), members: {}, skip: new Set(), key: '', since: 0, msg: '', rt: null, gone: false };
+  goScene('netwait');
+  (async () => {
+    try {
+      const rt = new BrokerRT(BROKERS); const see = s => { for (const k in s) { const m = s[k].metas && s[k].metas[0]; if (m && m.q) q.members[k] = m; } };
+      rt.on('presence_state', see); rt.on('presence_diff', d => { if (d.joins) see(d.joins); if (d.leaves) for (const k in d.leaves) delete q.members[k]; });
+      rt.on('broadcast', ({ event, payload }) => { if (event === 'go') nqGo(q, payload); });
+      await rt.join('brawl-q-v2-' + (mode === 'koth' ? 'hill' : 'cup'), q.me); if (G.nq !== q) { rt.close(); return; }
+      q.rt = rt; const meta = { q: 1, at: q.at, name: BN.name, chr: G.chr, main: G.main, alt: G.alt }; q.members[q.me] = meta; rt.track(meta);
+    } catch (e) { q.msg = 'Could not reach the matchmaking servers.'; }
+  })();
+}
+const cleanEnt = (id, m) => ({ id: String(id).slice(0, 32), name: cleanName(m && m.name), chr: ((m && m.chr | 0) % CHARS.length + CHARS.length) % CHARS.length, main: m && MAINS.includes(m.main) ? m.main : 'sword', alt: m && ALTS.includes(m.alt) ? m.alt : 'spear' });
+function nqTick() {
+  const q = G.nq; if (!q || q.gone || !q.rt) return; const now = netNow();
+  const list = Object.entries(q.members).filter(([id]) => !q.skip.has(id)).map(([id, m]) => ({ id, at: m.at || 0, m })).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); if (!list.length) return;
+  if (list[0].id !== q.me) { if (now - q.t0 > 26000) { q.skip.add(list[0].id); q.t0 = now - 14000; } return; }      // the leader has gone quiet: go on without them
+  const take = list.slice(0, q.N), key = take.map(x => x.id).join(','); if (key !== q.key) { q.key = key; q.since = now; }
+  if ((take.length >= q.N || (now - q.t0) / 1000 >= delayOf(q.me)) && now - q.since >= 1200) {
+    const go = { code: hash5(key + '#' + q.me + '#' + now), ids: take.map(x => x.id), ents: take.map(x => cleanEnt(x.id, x.m)) }, rt = q.rt;
+    rt.broadcast('go', go); setTimeout(() => rt.broadcast('go', go), 500); setTimeout(() => rt.broadcast('go', go), 1200);
+    nqGo(q, go);
+  }
+}
+function nqGo(q, g) {
+  if (G.nq !== q || q.gone || !g || typeof g.code !== 'string' || g.code.length !== 5 || !Array.isArray(g.ids) || !g.ids.includes(q.me) || !Array.isArray(g.ents) || g.ids.length > q.N) return;
+  q.gone = true; const rt = q.rt; if (rt) setTimeout(() => { try { rt.close(); } catch (e) { } }, 2500);
+  const ents = g.ids.map(id => cleanEnt(id, g.ents.find(e => e && e.id === id)));
+  if (q.mode === 'koth') { G.nq = null; G.nm = { kind: 'koth', code: g.code, host: g.ids[0] === q.me, me: q.me, humans: ents.length, cap: 6, t0: netNow(), busy: false, tryAt: 0, started: false, botsIn: 0 }; }
+  else { G.nq = null; cupNetBegin(g.code, ents, q.me); }
+}
+
+// ---------------------------------------------------------------- setting up the room of one match (King of the Hill, or one cup match between two real players)
+const nmScene = () => G.nm && G.nm.kind === 'cup' ? 'tour' : 'netwait';
+const _bnHostInitN = bnHostInit;
+bnHostInit = function (code) { _bnHostInitN(code); if (G.nm) G.scene = nmScene(); };
+const _bnClientGotN = bnClientGot;
+bnClientGot = function (from, m) { _bnClientGotN(from, m); if (G.nm && !G.nm.started && m && (m.t === 'welcome' || m.t === 'roster') && G.scene !== 'play') G.scene = nmScene(); };
+const _bnApplyEventN = bnApplyEvent;
+bnApplyEvent = function (e) { if (e[0] === 'p' && (e[3] === 'YOU WIN!' || e[3] === 'YOU ARE OUT!')) return; _bnApplyEventN(e); };      // those two words are about the host, not about you
+function nmTick() {
+  const m = G.nm; if (!m) return;
+  if (m.started) { if (!BN.role) { G.nm = null; if (m.kind === 'koth') G.koth = null; } return; }
+  const now = netNow(), el = now - m.t0;
+  if (m.host) {
+    if (!BN.role) {
+      if (!m.busy && now >= m.tryAt && el < CONNECT_MS) { m.busy = true; BN.forceMe = ''; bnCreate(m.code, m.cap, 'ranked').then(() => { m.busy = false; m.tryAt = netNow() + 2500; G.ranked = 0; if (G.nm !== m) bnLeave(true); }); }
+    } else if (BN.role === 'host') {
+      const real = BN.roster.filter(e => !e.bot).length;
+      if (m.kind === 'koth') { if ((real >= m.humans && el >= 1500) || el >= 16000) { kothHostFill(m); return; } }
+      else if (real >= 2 && el >= 1000) { cupHostStart(m); return; }
+    }
+  } else if (!BN.role && !m.busy && now >= m.tryAt && el < CONNECT_MS) { m.busy = true; bnJoin(m.code, true).then(() => { m.busy = false; m.tryAt = netNow() + 2000; if (G.nm !== m) bnLeave(true); }); }
+  if (el >= CONNECT_MS) { if (m.kind === 'cup') cupNoConnect(m); else { G.nm = null; bnLeave(true); nqStart('koth'); } }
+}
+
+// ---------------------------------------------------------------- King of the Hill online
+function kothHostFill(m) { G.ffa = true; while (BN.roster.length < 6) addBotEntry(m); kothHostStart(Math.abs(hashInt(m.code)) % STAGES.length); }
+function kothHostStart(i) {
+  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode, target: G.target };
+  G.zombies = 0; G.hearts = 0; G.teamMode = null; G.ranked = 0; G.botMatch = false; G.ffa = true; G.target = 9999;
+  if (BN.rt) { try { BN.rt.close(); } catch (e) { } BN.rt = null; }
+  if (G.nm) G.nm.started = true;
+  startStage(i); G.teams = 0; kothSetup();
+  G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode; G.target = keep.target;
+}
+const _netSnapN = netSnapBuild;
+netSnapBuild = function () {
+  const s = _netSnapN(), K = G.koth; if (K) { s.kh = [r1(K.hill.x), r1(K.hill.y), HILL_RX, HILL_RY, r1(K.left), K.owner ? K.owner.nid : 0, K.contested ? 1 : 0]; s.ks = fighters.map(f => [f.nid, r1(f.koth || 0)]); }
+  return s;
+};
+const _clientApplyN = clientApply;
+clientApply = function (s) {
+  _clientApplyN(s); if (!Array.isArray(s.kh)) { G.koth = null; return; }
+  const h = s.kh, me = fighters[0], was = Math.floor((me && me.koth) || 0);
+  HILL_RX = clamp(+h[2] || 46, 10, 60); HILL_RY = clamp(+h[3] || 32, 8, 44);
+  G.koth = { hill: { x: +h[0] || 0, y: +h[1] || 0 }, left: +h[4] || 0, owner: BN.objs[h[5]] || null, contested: !!h[6] };
+  if (Array.isArray(s.ks)) for (const [n, v] of s.ks) if (BN.objs[n]) BN.objs[n].koth = +v || 0;
+  if (me && Math.floor(me.koth || 0) > was) _o.tone(700 + me.koth * 12, 900 + me.koth * 12, 0.08, 0.08, 'square');
+  if (G.over) G.over.koth = true;
+};
+const _clientStartN = clientStart;
+clientStart = function (m) {
+  G.koth = null; G.tourLive = null; _clientStartN(m);
+  if (G.nm) { G.nm.started = true; if (G.nm.kind === 'cup') G.tourLive = { r: G.nm.r }; }
+};
+
+// ---------------------------------------------------------------- the online cup: everybody keeps the same chart, built from the same seed
+function cupNetBegin(code, humans, myId) {
+  const R = seedRand('cup' + code), names = BOT_NAMES.slice(), ents = humans.map(h => ({ name: h.name, ci: h.chr, main: h.main, alt: h.alt, power: 1, id: h.id }));
+  for (let i = names.length - 1; i > 0; i--) { const j = R() * (i + 1) | 0; [names[i], names[j]] = [names[j], names[i]]; }
+  const usedN = new Set(ents.map(e => e.name)), usedC = new Set(ents.map(e => e.ci));
+  while (ents.length < 8) { const rank = R() * 4 | 0, ci = rank * 16 + (R() * 16 | 0); if (usedC.has(ci)) continue; usedC.add(ci); let n = names.pop(); while (usedN.has(n)) n = names.pop(); ents.push({ name: n, ci, main: 'sword', alt: R() < 0.5 ? 'spear' : 'bow', power: 0.7 + R() * 0.6, id: null }); }
+  const order = [0, 1, 2, 3, 4, 5, 6, 7]; for (let i = 7; i > 0; i--) { const j = R() * (i + 1) | 0; [order[i], order[j]] = [order[j], order[i]]; }
+  const me = ents.findIndex(e => e.id === myId); ents[me] = Object.assign({}, ents[me], { name: 'YOU', you: true });
+  const prev = G.tour && !G.tour.net ? G.tour : null, now = netNow(), seen = {}; for (const e of ents) if (e.id) seen[e.id] = now + 6000;      // a little extra time to join the channel
+  const C = G.tour = { net: { code, myId, rt: null, seen, left: {}, sendAt: 0, mine: [], lastState: 0 }, prev, me, ents, rounds: [[0, 1, 2, 3].map(k => newMatch(order[k * 2], order[k * 2 + 1])), [newMatch(null, null), newMatch(null, null)], [newMatch(null, null)]], round: 0, champion: null, outRound: -1, trophySeen: false, counted: false, arenas: [0, 1, 2].map(() => R() * STAGES.length | 0), playAt: 0, playKey: -1 };
+  goScene('tour');
+  (async () => {
+    try {
+      const rt = new BrokerRT(BROKERS); rt.on('broadcast', ({ event, payload }) => { if (G.tour === C) cupNetGot(event, payload); });
+      await rt.join('brawl-cup-' + code, myId); if (G.tour !== C) { rt.close(); return; } C.net.rt = rt;
+    } catch (e) { }
+  })();
+  cupOpenRound(0);
+}
+function cupLeave() {
+  const C = G.tour; if (!C || !C.net) return; const rt = C.net.rt; G.tour = C.prev;
+  if (rt) { try { rt.broadcast('bye', { id: C.net.myId }); } catch (e) { } setTimeout(() => { try { rt.close(); } catch (e) { } }, 300); }
+}
+// matches between two computer players are decided the same way on every screen
+function cupOpenRound(r) {
+  const C = G.tour; let n = 0;
+  C.rounds[r].forEach((m, i) => { if (m.w != null || m.a == null || m.b == null || C.ents[m.a].id || C.ents[m.b].id) return; const R = seedRand(C.net.code + ':' + r + ':' + i), A = C.ents[m.a], B = C.ents[m.b], pa = Math.pow(A.power, 2.4), aw = R() < pa / (pa + Math.pow(B.power, 2.4)), h = 1 + (R() * 3 | 0); const after = r ? Math.max(...[0, 1].map(k => C.rounds[r - 1][i * 2 + k].at || 0)) + 1.2 : 0;      // never shown before the matches that led to it
+    netSet(r, i, aw ? m.a : m.b, aw ? h : 0, aw ? 0 : h, 4, Math.max(after, T + 1.5 + 0.8 * n++)); });
+}
+// src: who says so. 1 = the other player left, 2 = the guest of that match, 3 = its host, 4 = computer match
+function netSet(r, i, w, sa, sb, src, at) {
+  const C = G.tour, m = C && C.rounds[r] && C.rounds[r][i]; if (!m || m.a == null || m.b == null || (w !== m.a && w !== m.b)) return;
+  if (m.w != null && src <= (m.src || 0)) return;
+  const changed = m.w !== w; m.w = w; m.sa = sa; m.sb = sb; m.src = src; if (changed) m.at = at === undefined ? T + 0.4 : at;
+  if (m.a === C.me || m.b === C.me) { if (w !== C.me) C.outRound = r; else if (C.outRound === r) C.outRound = -1; }
+  if (!changed) return;
+  if (r < 2) { const n = C.rounds[r + 1][i >> 1], k = i & 1 ? 'b' : 'a'; if (n[k] !== w) { n[k] = w; n.w = null; n.src = 0; } if (C.rounds[r].every(q => q.w != null)) { if (C.round <= r) C.round = r + 1; cupOpenRound(r + 1); } else if (n.a != null && n.b != null) cupOpenRound(r + 1); }
+  else { C.champion = w; if (!C.counted && w === C.me) { C.counted = true; CUP.wins++; try { localStorage.setItem('dd_brawl_cups', String(CUP.wins)); } catch (e) { } } }
+}
+function cupNetGot(ev, p) {
+  const C = G.tour; if (!C || !C.net || !p || typeof p.id !== 'string' || p.id === C.net.myId || !(p.id in C.net.seen)) return;
+  if (ev === 'bye') { C.net.left[p.id] = true; return; }
+  if (ev !== 'st') return; C.net.seen[p.id] = netNow(); delete C.net.left[p.id];
+  if (Array.isArray(p.res)) for (const q of p.res.slice(0, 3)) {
+    if (!Array.isArray(q)) continue; const r = q[0] | 0, i = q[1] | 0, m = C.rounds[r] && C.rounds[r][i]; if (!m || m.a == null || m.b == null) continue;
+    const who = C.ents.findIndex(e => e.id === p.id); if (who !== m.a && who !== m.b) continue;      // only the two who played can say how it ended
+    const other = C.ents[who === m.a ? m.b : m.a], src = !other.id || p.id < other.id ? 3 : 2;
+    netSet(r, i, q[2] | 0, clamp(q[3] | 0, 0, 3), clamp(q[4] | 0, 0, 3), src);
+  }
+}
+const goneId = id => { const C = G.tour; return !!C.net.left[id] || netNow() - C.net.seen[id] > GONE_MS; };
+function myResult(r, i, w, sa, sb, src) { const C = G.tour; netSet(r, i, w, sa, sb, src); C.net.mine = C.net.mine.filter(q => q[0] !== r || q[1] !== i); C.net.mine.push([r, i, w, sa, sb]); C.net.sendAt = 0; }
+function cupSend() { const C = G.tour; if (C && C.net && C.net.rt) C.net.rt.broadcast('st', { id: C.net.myId, res: C.net.mine }); }
+function cupNetTick() {
+  const C = G.tour; if (!C || !C.net) return; const now = netNow();
+  if (now >= C.net.sendAt) { C.net.sendAt = now + 1500; cupSend(); }
+  if (C.champion != null) return;
+  // somebody who left loses their match
+  C.rounds[C.round].forEach((m, i) => {
+    if (m.w != null || m.a == null || m.b == null) return; if ((m.a === C.me || m.b === C.me) && G.tourLive) return;
+    const out = s => { const e = C.ents[s]; return !!e.id && s !== C.me && goneId(e.id); }, a = out(m.a), b = out(m.b); if (!a && !b) return;
+    const w = a && b ? (seedRand(C.net.code + 'x' + C.round + i)() < 0.5 ? m.a : m.b) : a ? m.b : m.a;
+    netSet(C.round, i, w, w === m.a ? 3 : 0, w === m.b ? 3 : 0, 1);
+    if (G.nm && G.nm.kind === 'cup' && !G.nm.started && G.nm.r === C.round && G.nm.i === i) { G.nm = null; bnLeave(true); }
+  });
+  // my match starts by itself after a short countdown
+  const mine = myMatch(); if (!mine || G.tourLive || G.nm || cupBusy() || G.scene !== 'tour') return;
+  if (C.playKey !== C.round) { C.playKey = C.round; C.playAt = now + 6000; }
+  if (now < C.playAt) return;
+  const i = C.rounds[C.round].indexOf(mine), oi = mine.a === C.me ? mine.b : mine.a, opp = C.ents[oi];
+  if (!opp.id) { playCupMatch(); return; }
+  G.nm = { kind: 'cup', r: C.round, i, code: hash5(C.net.code + ':' + C.round + ':' + i), host: C.net.myId < opp.id, humans: 2, cap: 2, t0: now, busy: false, tryAt: 0, started: false };
+}
+// the two players could not reach each other: the same coin is flipped on both screens
+function cupNoConnect(m) {
+  G.nm = null; bnLeave(true); const C = G.tour; if (!C || !C.net) return; const q = C.rounds[m.r][m.i]; if (q.w != null) return;
+  const oi = q.a === C.me ? q.b : q.a, opp = C.ents[oi], w = goneId(opp.id) ? C.me : seedRand(C.net.code + 'n' + m.r + m.i)() < 0.5 ? q.a : q.b;
+  netSet(m.r, m.i, w, w === q.a ? 1 : 0, w === q.b ? 1 : 0, 1);
+}
+function cupHostStart(m) {
+  const C = G.tour; if (!C || !C.net) return;
+  const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode };
+  G.zombies = 0; G.hearts = 3; G.teamMode = null; G.ranked = 0; G.botMatch = false; G.ffa = false;
+  if (BN.rt) { try { BN.rt.close(); } catch (e) { } BN.rt = null; }
+  m.started = true; startStage(C.arenas[m.r]); G.teams = 0; G.hl = 3; for (const q of fighters) { q.team = undefined; q.hearts = 3; q.out = false; q.inv = 2; }
+  spread(fighters.length); G.zombies = keep.zombies; G.hearts = keep.hearts; G.teamMode = keep.teamMode; G.tourLive = { r: m.r };
+  popText(SW / 2, 74, ROUND_ONE[m.r], '#ffe04a', true);
+}
+// a match of the online cup is over (also used for a match against a computer player)
+function cupNetRecord(won) {
+  const C = G.tour, r = G.tourLive.r, i = C.rounds[r].findIndex(m => m.a === C.me || m.b === C.me), m = C.rounds[r][i], me = fighters[0], foe = (G.over && G.over.pod || fighters).find(f => f !== me);
+  if (won === undefined) won = G.over.winner === me;
+  const h = (f, win) => win ? clamp((f && f.hearts) | 0, 1, 3) : clamp((f && f.hearts) | 0, 0, 2), mine = h(me, won), his = h(foe, !won), oi = m.a === C.me ? m.b : m.a;
+  const src = G.nm && G.nm.kind === 'cup' && !G.nm.host ? 2 : 3;
+  myResult(r, i, won ? C.me : oi, m.a === C.me ? mine : his, m.a === C.me ? his : mine, src);
+  const inRoom = !!BN.role; G.nm = null; if (inRoom) bnLeave(true); clearMatch(); goScene('tour'); cupSend();
+}
+const _bnClosedN = bnClosed;
+bnClosed = function (id) {
+  if (G.nm && G.nm.kind === 'cup' && BN.role === 'client' && id === BN.hostId) {
+    if (G.nm.started && G.tourLive) cupNetRecord(G.over ? undefined : true); else { bnLeave(true); }
+    return;
+  }
+  _bnClosedN(id);
+};
+
+// ---------------------------------------------------------------- the clock of all this
+function netTick() {
+  if (G.nq && !G.nq.gone && G.scene !== 'netwait') nqStop();
+  if (G.koth && !BN.role && G.scene === 'online') { G.koth = null; fighters.length = 0; }
+  const stay = ['netwait', 'tour', 'trophy', 'play', 'settings'];
+  if (isCupNet() && !stay.includes(G.scene)) { cupLeave(); if (G.nm) { G.nm = null; bnLeave(true); } }
+  if (G.nm && !stay.includes(G.scene)) { G.nm = null; bnLeave(true); }
+  nqTick(); nmTick(); cupNetTick();
+}
+const _updateN = update;
+update = function (dt) {
+  // a cup match against a computer keeps going while you look at the menu: the others are waiting for you
+  const hold = isCupNet() && G.tourLive && !BN.role && G.paused && !(isCoarse() && innerHeight > innerWidth * 1.1);
+  if (hold) G.paused = false;
+  _updateN(dt);
+  if (hold && G.scene === 'play') G.paused = true;
+  netTick();
+};
+if (typeof setInterval === 'function') setInterval(() => { try { if (isCupNet()) cupSend(); } catch (e) { } }, 4000);      // still say hello when the tab is in the background
+// ---------------------------------------------------------------- the waiting screen
+function netWaitScreen() {
+  const W = innerWidth, H = innerHeight, small = H < 430, mid = W / 2, q = G.nq, m = G.nm, mode = m ? m.kind : q ? q.mode : 'koth', dots = '.'.repeat(1 + Math.floor(T * 2) % 3); menuBack();
+  if (!q && !m) { goScene('online'); return; }
+  write(mode === 'koth' ? 'ONLINE KING OF THE HILL' : 'ONLINE KNOCKOUT CUP', mid, small ? 30 : 60, '#ffe04a', small ? 20 : 30);
+  const N = mode === 'koth' ? 6 : 8, got = m ? (BN.roster.length || m.humans) : q ? Math.min(N, Object.keys(q.members).length) : 0;
+  write(tr(m ? 'Connecting to the other players' : 'Searching for players') + dots, mid, small ? 70 : 118, '#ffffff', small ? 14 : 19);
+  const bw = Math.min(40, (W - 24) / N - 6);
+  for (let i = 0; i < N; i++) { const x = mid - (N * (bw + 6)) / 2 + i * (bw + 6), y = small ? 96 : 158; box(x, y, bw, bw, i < got ? '#2a4a8a' : '#161a30'); if (i < got) write(String(i + 1), x + bw / 2, y + bw / 2, '#ffffff', 13); }
+  write('Computer players fill the empty spots after a few seconds.', mid, small ? 158 : 232, '#9aa4d8', small ? 11 : 13);
+  write('Playing here never changes your rank.', mid, small ? 176 : 254, '#9aa4d8', small ? 11 : 13);
+  if (q && q.msg) write(q.msg, mid, small ? 200 : 286, '#ff9a8a', 12);
+  faceDraw(G.chr, mid, H - (small ? 62 : 90), small ? 1.1 : 1.8, true);
+  const b = Math.min(200, W - 30), by = H - (small ? 46 : 62);
+  button(mid - b / 2, by, b, small ? 34 : 42, 'CANCEL', '#8a2a3a', () => { netLeave(); bnLeave(true); goScene('online'); }, 14);
+}
 
 // words for the rank road, king of the hill and the knockout cup: [en, zh, hi, es, fr, ar, bn, pt, ru, ur, id, de]
 TR_ROWS.push(
@@ -4161,6 +4413,17 @@ TR_ROWS.push(
   ['PLAY RANKED', '打排位', 'रैंक मैच खेलें', 'JUGAR CLASIFICATORIA', 'JOUER EN CLASSÉ', 'العب المصنفة', 'র‍্যাঙ্ক ম্যাচ খেলুন', 'JOGAR RANQUEADA', 'ИГРАТЬ НА РАНГ', 'رینک میچ کھیلیں', 'MAIN PERINGKAT', 'RANGLISTE SPIELEN'],
   ['RANK UP!', '段位提升！', 'रैंक बढ़ी!', '¡SUBES DE RANGO!', 'RANG SUPÉRIEUR !', 'ارتقيت رتبة!', 'র‍্যাঙ্ক বাড়ল!', 'SUBIU DE RANK!', 'РАНГ ПОВЫШЕН!', 'رینک بڑھ گیا!', 'PERINGKAT NAIK!', 'AUFGESTIEGEN!'],
   ['RANK DOWN', '段位下降', 'रैंक घटी', 'BAJAS DE RANGO', 'RANG INFÉRIEUR', 'تراجعت رتبة', 'র‍্যাঙ্ক কমল', 'CAIU DE RANK', 'РАНГ ПОНИЖЕН', 'رینک گھٹ گیا', 'PERINGKAT TURUN', 'ABGESTIEGEN'],
+  ['ONLINE KING OF THE HILL', '在线山丘之王', 'ऑनलाइन पहाड़ी का राजा', 'REY DE LA COLINA EN LÍNEA', 'ROI DE LA COLLINE EN LIGNE', 'ملك التل عبر الإنترنت', 'অনলাইন পাহাড়ের রাজা', 'REI DA COLINA ONLINE', 'ЦАРЬ ГОРЫ ОНЛАЙН', 'آن لائن پہاڑی کا بادشاہ', 'RAJA BUKIT ONLINE', 'KÖNIG DES HÜGELS ONLINE'],
+  ['ONLINE KNOCKOUT CUP', '在线淘汰杯', 'ऑनलाइन नॉकआउट कप', 'COPA ELIMINATORIA EN LÍNEA', 'COUPE À ÉLIMINATION EN LIGNE', 'كأس خروج المغلوب عبر الإنترنت', 'অনলাইন নকআউট কাপ', 'COPA MATA-MATA ONLINE', 'КУБОК НА ВЫЛЕТ ОНЛАЙН', 'آن لائن ناک آؤٹ کپ', 'PIALA GUGUR ONLINE', 'K.-O.-POKAL ONLINE'],
+  ['Connecting to the other players', '正在连接其他玩家', 'दूसरे खिलाड़ियों से जुड़ रहे हैं', 'Conectando con los demás', 'Connexion aux autres joueurs', 'جارٍ الاتصال باللاعبين', 'অন্য খেলোয়াড়দের সাথে সংযোগ হচ্ছে', 'Conectando aos outros jogadores', 'Подключение к игрокам', 'دوسرے کھلاڑیوں سے جڑ رہے ہیں', 'Menghubungkan ke pemain lain', 'Verbinde mit den anderen'],
+  ['Searching for players', '正在寻找玩家', 'खिलाड़ी खोज रहे हैं', 'Buscando jugadores', 'Recherche de joueurs', 'جارٍ البحث عن لاعبين', 'খেলোয়াড় খোঁজা হচ্ছে', 'Procurando jogadores', 'Поиск игроков', 'کھلاڑی تلاش کیے جا رہے ہیں', 'Mencari pemain', 'Suche Spieler'],
+  ['Computer players fill the empty spots after a few seconds.', '几秒后由电脑玩家补位。', 'कुछ सेकंड बाद खाली जगह कंप्यूटर भरता है।', 'La computadora ocupa los huecos tras unos segundos.', 'L’ordinateur remplit les places libres après quelques secondes.', 'يملأ الحاسوب الأماكن الفارغة بعد ثوانٍ.', 'কয়েক সেকেন্ড পরে ফাঁকা জায়গা কম্পিউটার পূরণ করে।', 'O computador preenche as vagas após alguns segundos.', 'Через несколько секунд пустые места займут боты.', 'چند سیکنڈ بعد خالی جگہیں کمپیوٹر بھرتا ہے۔', 'Komputer mengisi tempat kosong setelah beberapa detik.', 'Nach ein paar Sekunden füllt der Computer freie Plätze.'],
+  ['Playing here never changes your rank.', '这里的比赛不影响段位。', 'यहाँ खेलने से रैंक नहीं बदलती।', 'Jugar aquí nunca cambia tu rango.', 'Jouer ici ne change jamais ton rang.', 'اللعب هنا لا يغيّر رتبتك.', 'এখানে খেললে র‍্যাঙ্ক বদলায় না।', 'Jogar aqui nunca muda seu rank.', 'Эти игры не меняют ваш ранг.', 'یہاں کھیلنے سے رینک نہیں بدلتا۔', 'Main di sini tak mengubah peringkat.', 'Hier ändert sich dein Rang nie.'],
+  ['These two never change your rank.', '这两种不影响段位。', 'ये दोनों रैंक नहीं बदलते।', 'Estos dos no cambian tu rango.', 'Ces deux modes ne changent pas ton rang.', 'هذان لا يغيّران رتبتك.', 'এই দুটিতে র‍্যাঙ্ক বদলায় না।', 'Estes dois não mudam seu rank.', 'Эти два режима не меняют ранг.', 'یہ دونوں رینک نہیں بدلتے۔', 'Dua mode ini tak mengubah peringkat.', 'Diese zwei ändern den Rang nicht.'],
+  ['LEAVE THE CUP', '退出杯赛', 'कप छोड़ें', 'SALIR DE LA COPA', 'QUITTER LA COUPE', 'مغادرة الكأس', 'কাপ ছাড়ুন', 'SAIR DA COPA', 'ПОКИНУТЬ КУБОК', 'کپ چھوڑیں', 'KELUAR DARI PIALA', 'POKAL VERLASSEN'],
+  ['Connecting to your rival...', '正在连接你的对手……', 'प्रतिद्वंद्वी से जुड़ रहे हैं...', 'Conectando con tu rival...', 'Connexion à ton rival...', 'جارٍ الاتصال بخصمك...', 'প্রতিপক্ষের সাথে সংযোগ হচ্ছে...', 'Conectando ao seu rival...', 'Подключение к сопернику...', 'حریف سے جڑ رہے ہیں...', 'Menghubungkan ke lawanmu...', 'Verbinde mit dem Gegner...'],
+  ['YOUR MATCH STARTS IN #', '比赛 # 秒后开始', 'आपका मैच # में शुरू', 'TU PARTIDO EMPIEZA EN #', 'TON MATCH COMMENCE DANS #', 'تبدأ مباراتك بعد #', 'আপনার ম্যাচ # সেকেন্ডে শুরু', 'SUA PARTIDA COMEÇA EM #', 'МАТЧ НАЧНЁТСЯ ЧЕРЕЗ #', 'آپ کا میچ # میں شروع', 'PERTANDINGANMU MULAI DALAM #', 'DEIN MATCH STARTET IN #'],
+  ['Waiting for the other matches...', '等待其他比赛结束……', 'बाकी मैचों का इंतज़ार...', 'Esperando los otros partidos...', 'En attente des autres matchs...', 'بانتظار المباريات الأخرى...', 'অন্য ম্যাচের অপেক্ষা...', 'Esperando as outras partidas...', 'Ждём другие матчи...', 'باقی میچوں کا انتظار...', 'Menunggu pertandingan lain...', 'Warten auf die anderen Spiele...'],
 );
 
 // ---------------------------------------------------------------- input
@@ -4346,7 +4609,7 @@ function hud() {
   if (G.paused) {
     sx.fillStyle = 'rgba(8,10,24,0.82)'; sx.fillRect(0, 0, innerWidth, innerHeight); hits = [];
     const mid = innerWidth / 2, H = innerHeight, short = H < 520;
-    const items = BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ...(CGB ? [] : [['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()]]), ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
+    const items = G.tourLive && isCupNet() ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['LEAVE THE CUP', '#8a2a3a', () => { netLeave(); bnLeave(true); clearMatch(); goScene('online'); }]] : BN.role ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ...(CGB ? [] : [['PLAYERS: MUTE / REPORT', '#3a5a9a', () => openPlayers()]]), ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }]].concat(voiceAllowed() ? [[voiceLabel(), Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute()]] : [], [['LEAVE ROOM', '#8a2a3a', () => bnLeave()]])
       : G.tourLive ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['BACK TO BRACKET', '#7a3ac8', () => { clearMatch(); goScene('tour'); }], ['MAIN MENU', '#8a2a3a', () => { clearMatch(); goScene('title'); }]]
       : G.koth ? [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); restartMatch(stage.i); }], ['RESTART', '#3a3f58', () => restartMatch(stage.i)], ['NEW ARENA', '#3a3f58', () => startKoth(Math.random() * STAGES.length | 0)], ['MAIN MENU', '#8a2a3a', () => { clearMatch(); goScene('title'); }]]
       : [['KEEP PLAYING', '#2c4a38', () => { G.paused = false; hits = []; }], ['PICK ANOTHER ARENA', '#3a3f58', () => { G.scene = 'select'; G.paused = false; hits = []; }], ['CONTROLS', '#3a3f58', () => { CTL.open = true; hits = []; }], ['SETTINGS', '#3a3f58', () => openSettings('play')], ['LEVEL: ' + DIFFS[G.diff].name + '  (TAP)', G.diff === 0 ? '#2c9a50' : G.diff === 2 ? '#8a2a3a' : '#3a5a9a', () => { setDiff(G.diff + 1); restartMatch(stage.i); }], ['ZOMBIES: ' + G.zombies, '#8a2a3a', () => { G.zombies = (G.zombies + 1) % 4; restartMatch(stage.i); }], [heartsLabel(), '#3a3f58', () => { cycleHearts(); hits = []; }], ['RESTART', '#3a3f58', () => restartMatch(stage.i)], ['CHANGE FIGHTER', '#3a3f58', () => { G.scene = 'chars'; G.paused = false; hits = []; }], ['MAIN MENU', '#8a2a3a', () => { G.scene = 'title'; G.paused = false; fighters.length = 0; hits = []; }]];
@@ -4395,7 +4658,7 @@ function render() {
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
     sx.save(); sx.scale(DPR, DPR); if (!(window.PROMO && window.PROMO.clean)) { hud(); } else { hits = []; } drawPodium(); drawFeed(); playersDraw(); controlsDraw(); chatOverlay(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else if (G.scene === 'rank') rankScreen(); else if (G.scene === 'koth') kothScreen(); else if (G.scene === 'tour') cupScreen(); else if (G.scene === 'trophy') trophyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); chatMenuUi(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else if (G.scene === 'rank') rankScreen(); else if (G.scene === 'koth') kothScreen(); else if (G.scene === 'tour') cupScreen(); else if (G.scene === 'trophy') trophyScreen(); else if (G.scene === 'netwait') netWaitScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); chatMenuUi(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
