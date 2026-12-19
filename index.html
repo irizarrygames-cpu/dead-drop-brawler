@@ -314,6 +314,94 @@ class BrokerRT {
   close() { const c = this.c; this.closed = true; this.c = null; this.onclose = null; if (!c) return; this.seal({ t: 'bye', key: this.me }).then(b => { c.pub(this.topic, b); setTimeout(() => c.close(), 150); }).catch(() => c.close()); }
 }
 
+// ================================================================ the chat + name filter (ported from Dead Drop); must load before everything that uses names
+const ChatFilter = (() => {
+const STRONG = ['wank', 'fuck', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'boobs', 'boob', 'titties', 'titty', 'tits', 'nigga', 'nigger', 'faggot', 'whore', 'slut', 'bastard', 'asshole', 'dildo', 'penis', 'vagina', 'porn', 'jizz', 'twat', 'bollocks', 'wanker', 'retard', 'rapist', 'rape', 'nudes', 'pedo', 'sexy', 'cum', 'milf', 'horny', 'blowjob', 'handjob', 'masturbate', 'orgasm', 'whorez', 'bimbo'];
+const MILD = /^(dik|dikk|cok|kunt|fucc|fuk|fukk|fuking|fukin|fckn|fkin|peen|vajayjay|nibba|nibbas|omfg|clit|clits|asshat|asswipe|assface|arse|prick|pricks|wtf|stfu|gtfo|xxx|coon|coons|spic|spick|paki|weed|meth|semen|heroin|nasi|nasis|idiot|idiots|moron|morons|stupid|loser|losers|ugly|snapchat|insta|instagram|whatsapp|telegram|skype|facetime|kik|discord|omegle|onlyfans|tinder|nazi|nazis|hitler|ass|asses|damn|damned|damnit|dammit|dammed|hell|hells|crap|crappy|piss|pissed|pissy|sex|sexs|tit|fag|fags|kys|anal|nude|naked|butthole|suck|sucks|screw|screwed)$/;
+STRONG.push('molest', 'molester', 'pedophile', 'paedophile', 'paedo', 'incest', 'fetish', 'erotic', 'hentai', 'sexting', 'sexual', 'sperm', 'nipple', 'nipples', 'boner', 'erection', 'cumshot', 'jerkoff', 'tranny', 'chink', 'kike', 'dyke', 'wetback', 'negro', 'arsehole', 'douche', 'douchebag', 'scrotum', 'testicle', 'genitals', 'nudity', 'prostitute', 'hooker', 'stripper', 'cocaine', 'terrorist', 'suicide', 'lesbo', 'pornhub', 'xnxx', 'ballsack', 'cumming', 'bukkake', 'creampie', 'threesome', 'footjob', 'rimjob', 'shemale', 'fuckboy',);
+const SAFE = new Set(['hello', 'turn', 'turns', 'turned', 'burn', 'burns', 'hurt', 'hurts', 'grape', 'grapes', 'grapefruit', 'drape', 'drapes', 'scrape', 'scraped', 'scraper', 'scrapes', 'trapeze', 'therapist', 'therapists', 'shiitake', 'shitake', 'scunthorpe', 'penistone', 'sexton', 'dyker', 'heroine', 'heroines', 'cumin', 'cucumber', 'document', 'documents', 'shell', 'shelly', 'shelf', 'class', 'classic', 'glass', 'grass', 'pass', 'mass', 'bass', 'brass', 'assist', 'assume', 'assemble', 'assassin', 'passage', 'passenger', 'massive', 'cassette', 'analysis', 'analyst', 'canal', 'banal', 'title', 'tile', 'tilt', 'witch', 'pitch', 'ditch', 'hitch', 'switch', 'kick', 'pick', 'sick', 'lick', 'tick', 'peacock', 'cockpit', 'dickens', 'cant', 'cent', 'scunt', 'duck', 'bomb', 'boom', 'book', 'boot', 'bob', 'cocktail', 'hancock', 'scrap', 'where', 'whole', 'whose', 'shore', 'chore', 'pushy', 'fussy', 'batch', 'botch', 'butch', 'posse', 'cents', 'bobby', 'books', 'boots', 'booms', 'denis', 'nukes', 'rules', 'dudes', 'nudge', 'harass', 'bypass', 'compass', 'surpass', 'trespass', 'overpass', 'sass', 'crass', 'amass', 'morass', 'shot', 'shut', 'slot', 'salt', 'silt', 'deck', 'dock', 'shat', 'fact', 'fork', 'folk', 'fun', 'funny', 'rock', 'sock', 'lock', 'luck', 'puck', 'tuck', 'suck', 'truck', 'stuck', 'buck', 'muck', 'cook', 'hook', 'look', 'took', 'assets', 'asset', 'assess', 'sextant', 'essex', 'middlesex', 'sussex', 'helmet', 'hallo', 'rooster', 'climb', 'ledge', 'tower', 'ninja', 'moss', 'camo', 'toxic', 'astro', 'vote', 'tag', 'tagged', 'infected', 'summit', 'skip', 'sus', 'help', 'hill', 'hall', 'hull', 'heal', 'held', 'hold', 'hole', 'wall', 'well', 'fall', 'fell', 'bell', 'tell', 'cell', 'sell', 'yell', 'dull', 'full', 'bull', 'pull', 'bash', 'hash', 'dash', 'cash', 'trash', 'flash', 'wash', 'sash', 'lash', 'rash']);
+function lev(a, b) { const m = a.length, n = b.length; if (!m) return n; if (!n) return m; let prev = new Array(n + 1), cur = new Array(n + 1); for (let j = 0; j <= n; j++) prev[j] = j; for (let i = 1; i <= m; i++) { cur[0] = i; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); [prev, cur] = [cur, prev]; } return prev[n]; }
+const collapse = s => s.replace(/(.)\1+/g, '$1'), noVowel = s => s.replace(/[aeiouy]/g, '');
+const STRONG_C = STRONG.map(b0 => { const b = b0.replace(/z/g, 's'); return { b, c: collapse(b), v: noVowel(collapse(b)) }; });
+const isV = ch => 'aeiouy'.includes(ch), vowelSwap = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { if (!isV(a[i]) || !isV(b[i])) return false; d++; } return d === 1; };
+function fold(s) {      // look-alike letters from other alphabets, accents and full-width letters become plain letters
+  s = String(s).normalize('NFKD').replace(/[\u0300-\u036f\u00ad\u200b-\u200f\u2060\ufeff]/g, '');
+  const m = { '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c', '\u0445': 'x', '\u0443': 'y', '\u0456': 'i', '\u0458': 'j', '\u0455': 's', '\u043a': 'k', '\u043c': 'm', '\u043d': 'h', '\u0442': 't', '\u0432': 'b', '\u03b1': 'a', '\u03bf': 'o', '\u03c1': 'p', '\u03bd': 'v', '\u03b5': 'e', '\u03b9': 'i', '\u03ba': 'k', '\u0131': 'i', '\u0111': 'd', '\u00f8': 'o', '\u00df': 'ss' };
+  return s.replace(/[\u03b1\u03bf\u03c1\u03bd\u03b5\u03b9\u03ba\u0430\u0435\u043e\u0440\u0441\u0445\u0443\u0456\u0458\u0455\u043a\u043c\u043d\u0442\u0432\u0131\u0111\u00f8\u00df]/g, c => m[c] || c);
+}
+function variants(tok) {      // l33t and look-alike letters, both ways for a "1"
+  const base = fold(tok).toLowerCase().replace(/[@4àáâä]/g, 'a').replace(/[3èéêë€]/g, 'e').replace(/[!|ìíîï]/g, 'i').replace(/[0òóôö]/g, 'o').replace(/[$5§]/g, 's').replace(/[7+]/g, 't').replace(/[(ç]/g, 'c').replace(/[üùúû]/g, 'u').replace(/[*#?_%&^~]/g, '?').replace(/8/g, 'b').replace(/9/g, 'g').replace(/2/g, 'z').replace(/z/g, 's');
+  const out = []; for (const one of ['i', 'l']) { const s = base.replace(/1/g, one).replace(/[^a-z?]/g, ''); if (s && !out.includes(s)) out.push(s); }
+  for (const s of out.slice()) for (const alt of [s.replace(/ph/g, 'f'), s.replace(/y/g, 'i'), s.replace(/v/g, 'u'), s.replace(/q/g, 'k'), s.replace(/ph/g, 'f').replace(/v/g, 'u').replace(/q/g, 'k').replace(/y/g, 'i')]) if (alt && !out.includes(alt)) out.push(alt);      // phuck, fvck, fuq, shyt
+  return out;
+}
+function badWord(w) {      // w = one normalised word (letters and ? wildcards)
+  if (!w || w.replace(/\?/g, '').length < 2) return false;
+  if (SAFE.has(w)) return false;
+  const c = collapse(w);
+  if (MILD.test(w) || MILD.test(c)) return true;
+  if (w.length >= 5 && /ass$/.test(w) && !/(class|glass|grass|brass|harass|bypass|compass|surpass|trespass|overpass|morass)$/.test(w)) return true;      // jackass, dumbass
+  const wild = w.includes('?') ? new RegExp('^' + w.replace(/\?+/g, m => '.{' + m.length + ',' + (m.length + 1) + '}') + '$') : null;
+  for (const { b, c: bc, v } of STRONG_C) {
+    if (c === bc) return true;
+    if ((bc.length >= 4 && c.includes(bc)) || (b.length >= 4 && w.includes(b))) return true;      // fucking, shitty, bitches, boobies
+    if (wild && (wild.test(bc) || wild.test(b))) return true;      // f*ck
+    if (b.length >= 5 && v.length >= 3 && noVowel(c) === v && Math.abs(c.length - bc.length) <= 2) return true;      // biobs, pussi, bitchh: same consonants, other vowels
+    if (b.length >= 7 && lev(c, bc) <= 2) return true;
+    if (b.length >= 5 && vowelSwap(c, bc)) return true;      // pussi, bitch -> bitsh
+    if (v.length >= 3 && !/[aeiouy]/.test(c) && c === v) return true;      // fck, sht, btch, dck
+    if (b.length >= 4 && c.length === bc.length) for (let i = 0; i + 1 < c.length; i++) if (c[i] !== c[i + 1] && c.slice(0, i) + c[i + 1] + c[i] + c.slice(i + 2) === bc) return true;      // dikc, fukc
+    if (b.length >= 6) for (let L = bc.length - 1; L <= bc.length + 1; L++) for (let i = 0; i + L <= c.length; i++) if (lev(c.substr(i, L), bc) <= 1 && c.length > bc.length + 1) return true;      // hidden inside a long word
+  }
+  return false;
+}
+function isBadToken(tok) { for (const v of variants(tok)) if (badWord(v)) return true; return false; }
+const PHRASES = [/how (big|long|large|small|tall|old|heavy) (is|are|r) (your|ur|you|u)\b/g, /how much (do|does) (you|u) weigh/g, /(what'?s?|what is|whats|when'?s?|when is|whens|tell me|give me|say) (me )?(is )?(your|ur) ([a-z]+ )?(birth ?day|b-?day|dob|age|name|address|school|number|phone|e-?mail|zip|city|town|country|location|password)/g, /when (were|was|r|are) (you|u) born/g, /(what|which) (day|year|month|date) (were|was|r|are) (you|u) born/g, /(what|which) (grade|school|city|town|state|country|street) (are|r|do|is) (you|u|your|ur)/g, /where (are|r) (you|u) from/g, /where (you|u|do u|does your family) (live|stay)/g, /where('?s| is) (your|ur) (house|home|school)/g, /what (do|does) (you|u) look like/g, /(are|r) (you|u) (a )?(kid|child|adult|teen|single|cute|hot|sexy|pretty|dating)\b/g, /(do|does) (you|u) have (a |an )?(boyfriend|girlfriend|bf|gf|crush|snap|insta|phone|discord|camera|webcam)/g, /(you|u|your|ur) (parents|mom|dad) (home|there|around)/g, /send (me |us )?(some |a )?(pics?|pictures?|photos?|nudes?|nudez|selfies?)/g, /how old (are|r) (you|u)/g, /(what'?s?|what is|whats) (is )?(your|ur) (age|address|number|school|real name|snap|insta|phone|town|city|location)/g, /(what|which|where) (school|grade|city|town|country|state) (do|are|is) (you|u)/g, /where (do|did) (you|u) live/g, /are (you|u) (a )?(boy|girl|male|female|alone|home alone)/g, /\basl\b/g, /(wanna|want to|lets|let'?s|can we|can i) (video )?(call|dm|text|facetime|meet|snap|chat privately|talk privately)/g, /\b(dm|pm|text|call|add|message|msg) (me|us)\b/g, /kill (your ?self|urself|yourself)/g, /\bgo die\b/g, /(i'?ll|i will|im gonna|i'?m going to|imma) (kill|find|hurt|rape|beat) (you|u)/g, /(don'?t|dont|do not) tell (your |ur )?(mom|dad|parents?|mum)/g, /our (little )?secret/g, /meet (me |up )?(irl|in real life|in person|outside|alone|privately)/g, /(take|show) (off )?(your|ur) (clothes|shirt|pants)/g, /turn (the )?(cam|camera) on/g, /(send|share) (your|ur) (address|location|number|pic)/g, /(https?:\/\/|www\.)\S*/g, /\b[a-z0-9-]+\.(com|net|org|io|gg|ly|me|tv|xyz|co|app|dev|ru|cn)\b\S*/g, /[a-z0-9._-]+@[a-z0-9.-]+/g, /@\w{2,}/g, /(\d[\s.\-()]*){7,}/g];
+function scrub(msg) {      // phrases creeps use, links, e-mail, phone numbers and @names are starred out
+  let hit = false, out = String(msg).replace(/[​-‏⁠﻿­]/g, '');
+  for (const re of PHRASES) out = out.replace(new RegExp(re.source, 'gi'), m => { hit = true; return '*'.repeat(Math.max(3, m.length)); });
+  return { text: out, hit };
+}
+function cleanText(msg) {      // returns { text, flagged }: bad words become ****
+  const sc = scrub(msg); msg = sc.text;
+  const toks = String(msg).split(/(\s+)/), idx = []; toks.forEach((t, i) => { if (!/^\s*$/.test(t)) idx.push(i); });
+  const bad = new Set();
+  for (let a = 0; a < idx.length; a++) { const t = toks[idx[a]]; if (isBadToken(t)) bad.add(idx[a]); }
+  for (let a = 0; a < idx.length - 1; a++) {      // "f u c k", "fu ck", "sh it"
+    let run = ''; let b = a; while (b < idx.length && toks[idx[b]].replace(/[^A-Za-z0-9*@$!#]/g, '').length <= 3 && b - a < 8) { run += toks[idx[b]]; b++; if (b - a >= 2 && isBadToken(run)) { for (let k = a; k < b; k++) bad.add(idx[k]); break; } }
+  }
+  let flagged = false; const out = toks.map((t, i) => { if (bad.has(i)) { flagged = true; return '*'.repeat(Math.max(3, t.length)); } return t; }).join('');
+  return { text: out, flagged: flagged || sc.hit };
+}
+
+  return { clean: cleanText, bad: isBadToken };
+})();
+
+// ---- Brawl: names + chat messages (everything strict: a flagged message is blocked, not shown)
+const PERSONAL_EXTRA = [/\b(my|his|her) (real )?(name|age|birthday|bday|address|number|phone|school|snap|insta|tiktok|discord)\b/, /\bi('?m| am) \d{1,2}( years? old| yo)?\b/, /\b\d{1,2} ?(yo|y\/o|years? old)\b/, /\bi live (in|at|on|near)\b/, /\bmy (mom|dad|parents|teacher|mum)\b.*\b(name|work|home)\b/, /\b(zip ?code|postcode|street|apartment|apt\b)/, /\b(last name|full name|real name|home address|credit card|social security)\b/, /\bcome (to )?my (house|home|place)\b/, /\bmeet (me|up|you)\b.*\b(irl|in real life|outside|alone|tonight|tomorrow|my house|your house|my place|your place|somewhere|park|mall|school|after school)\b/, /\b(irl|in real life)\b/, /\bwhere (are|r) you\b.*\b(live|from|stay)\b/, /\bhow old\b/, /\bwhat('?s| is) your (name|age)\b/, /\b(boy|girl)friend\b/, /\bsecret\b.*\b(tell|don'?t)\b/, /\bdon'?t tell\b/];
+function chatClean(raw) {
+  let t = String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!t) return { text: '', flagged: false, empty: true };
+  const c = ChatFilter.clean(t); let flagged = c.flagged; const low = t.toLowerCase();
+  if (!flagged && t.replace(/\D/g, '').length >= 7) flagged = true;
+  if (!flagged && /(https?:|www\.|\.(com|net|org|io|gg|me|ly|tv|xyz)\b|@\w)/i.test(t)) flagged = true;
+  if (!flagged) for (const r of PERSONAL_EXTRA) if (r.test(low)) { flagged = true; break; }
+  return { text: t, flagged, empty: false };
+}
+const NAME_RESERVED = /^(admin|administrator|mod|moderator|staff|support|official|system|server|crazygames|claude|anthropic|deaddrop|dead_drop|owner|dev|developer|null|undefined|nobody|everyone|host|gm|helper|robot|bot)$/;
+function nameBad(n) {
+  const s = String(n == null ? '' : n); if (!s) return false; const low = s.toLowerCase(), letters = low.replace(/[^a-z]/g, '');
+  if (NAME_RESERVED.test(low.replace(/[0-9]+$/g, '').replace(/_+$/g, ''))) return true;
+  if (/\d{6,}/.test(s) || s.replace(/\D/g, '').length >= 8) return true;
+  if (/(.)\1{4,}/.test(low)) return true;
+  if (/(https?|www|\.com|dotcom|gmail|yahoo|hotmail|outlook|snapchat|snap_|instagram|tiktok|discord|whatsapp|telegram|onlyfans|youtube)/.test(low.replace(/_/g, ''))) return true;
+  for (const v of [s, s.replace(/_/g, ' '), s.replace(/\d+/g, ' '), letters]) { if (v && ChatFilter.clean(v).flagged) return true; }
+  for (const r of PERSONAL_EXTRA) if (r.test(low.replace(/_/g, ' '))) return true;
+  return false;
+}
+function nameHash(s) { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+const safeName = n => { n = String(n || ''); return nameBad(n) ? 'PLAYER' + (100 + nameHash(n) % 900) : n; };
+
 // ---------------------------------------------------------------- the 20 arenas (each is one screen, 480 x 270 pixels, seen from above)
 const WK = (typeof window !== 'undefined' && typeof window.BRAWL_K === 'number') ? window.BRAWL_K : 2, VIEW_W = 480, VIEW_H = 270, SW = Math.round(480 * WK), SH = Math.round(270 * WK), PAD = 130, BW = SW + 2 * PAD, BH = SH + 2 * PAD;
 // island shapes: E = ellipse, R = rectangle (add), sub = cut out
@@ -355,6 +443,28 @@ const STAGES = [
   { name: 'SKY DOCKS', surf: 'boards', out: 'water', ops: [Rc(60, 40, 360, 26), Rc(60, 204, 360, 26), Rc(60, 40, 26, 190), Rc(394, 40, 26, 190), Rc(200, 118, 80, 34)], props: [P('barrel', 120, 62), P('barrel', 360, 210), P('barrel', 90, 200), P('post', 240, 135), P('post', 240, 70), P('post', 240, 205), P('log', 240, 217)], spawns: T4([100, 52], [380, 215], [73, 130], [407, 130]) },
   { name: "GRUMBLE'S ARENA", surf: 'brick', out: 'lava', ops: [E(240, 138, 200, 112)], props: [P('pillar', 120, 80), P('pillar', 360, 80), P('pillar', 120, 196), P('pillar', 360, 196), P('rock', 240, 138), P('post', 60, 138), P('post', 420, 138)], spawns: T4([110, 138], [370, 138], [240, 70], [240, 206]) },
   { name: 'THE FINAL STAGE', surf: 'purple', out: 'void', fog: '#ff9ad8', rule: { slip: true }, ops: [E(240, 138, 170, 104), E(240, 138, 40, 26, true), Rc(228, 20, 24, 40), Rc(228, 216, 24, 40)], props: [P('bump', 160, 138), P('bump', 320, 138), P('crystal', 240, 98), P('crystal', 240, 178), P('pillar', 110, 100), P('pillar', 370, 176), P('post', 240, 30), P('post', 240, 246), P('post', 80, 138), P('post', 400, 138)], spawns: T4([120, 138], [360, 138], [240, 60], [240, 216]) },
+
+  // ---- 20 more arenas
+  { name: 'SUNSET BEACH', surf: 'sand', out: 'water', ops: [E(240, 140, 220, 96), E(390, 95, 44, 24, true)], props: [P('tree', 60, 110), P('tree', 100, 210), P('rock', 330, 190), P('log', 190, 100), P('post', 130, 140), P('post', 350, 150), P('bush', 240, 215), P('barrel', 250, 60)], spawns: T4([120, 160], [360, 130], [240, 110], [240, 190]) },
+  { name: 'SNOW FORT', surf: 'snow', out: 'water', ops: [Rc(50, 45, 380, 180), E(240, 135, 40, 26, true)], props: [P('pine', 70, 70), P('pine', 410, 70), P('pine', 70, 200), P('pine', 410, 200), P('rock', 160, 135), P('rock', 320, 135), P('post', 240, 70), P('post', 240, 200), P('barrel', 120, 100)], spawns: T4([110, 120], [370, 150], [180, 190], [300, 80]) },
+  { name: 'ICE RINK', surf: 'ice', out: 'water', rule: { slip: true }, ops: [E(240, 138, 205, 102), E(240, 138, 58, 34, true)], props: [P('bump', 140, 100), P('bump', 340, 176), P('post', 240, 56), P('post', 240, 222), P('post', 90, 138), P('post', 390, 138)], spawns: T4([110, 138], [370, 138], [240, 80], [240, 196]) },
+  { name: 'CACTUS CANYON', surf: 'sand', out: 'lava', ops: [E(240, 138, 208, 104)], props: [P('cactus', 80, 100), P('cactus', 400, 176), P('cactus', 150, 210), P('cactus', 330, 70), P('rock', 240, 138), P('post', 120, 150), P('post', 360, 130), P('post', 240, 50), P('bones', 200, 190)], spawns: T4([110, 120], [370, 160], [240, 90], [240, 190]) },
+  { name: 'MUSHROOM RING', surf: 'mush', out: 'void', ops: [E(240, 138, 200, 104), E(240, 138, 62, 38, true)], props: [P('mushb', 120, 90), P('mushb', 360, 186), P('mushb', 360, 90), P('mushb', 120, 186), P('shroom', 240, 50), P('post', 70, 138), P('post', 410, 138), P('post', 240, 226)], spawns: T4([90, 160], [390, 116], [240, 70], [240, 206]) },
+  { name: 'PIRATE COVE', surf: 'boards', out: 'water', ops: [Rc(55, 50, 370, 160), E(240, 215, 100, 28), E(240, 62, 120, 26)], props: [P('barrel', 100, 90), P('barrel', 380, 190), P('barrel', 380, 90), P('log', 240, 138), P('post', 80, 180), P('post', 400, 120), P('post', 240, 70), P('post', 240, 210)], spawns: T4([100, 130], [380, 140], [240, 100], [240, 180]) },
+  { name: 'GRAVE HILL', surf: 'grave', out: 'void', fog: '#8a7ac8', ops: [E(240, 138, 195, 100)], props: [P('tomb', 120, 100), P('tomb', 360, 176), P('tomb', 360, 100), P('tomb', 120, 176), P('dead', 240, 138), P('dead', 70, 138), P('post', 240, 60), P('post', 240, 216), P('bones', 410, 138)], spawns: T4([100, 138], [380, 138], [240, 90], [240, 190]) },
+  { name: 'SKY GARDEN', surf: 'cloud', out: 'sky', ops: [E(150, 138, 118, 76), E(330, 138, 118, 76), E(240, 138, 50, 40)], props: [P('bush', 110, 110), P('bush', 370, 166), P('post', 150, 138), P('post', 330, 138), P('bump', 240, 138), P('tree', 100, 170), P('tree', 380, 106)], spawns: T4([110, 138], [370, 138], [170, 90], [310, 186]) },
+  { name: 'CRYSTAL SPIRE', surf: 'crystal', out: 'void', ops: [E(240, 138, 180, 102)], props: [P('crystal', 240, 138), P('crystal', 130, 100), P('crystal', 350, 176), P('crystal', 350, 100), P('crystal', 130, 176), P('post', 80, 138), P('post', 400, 138), P('post', 240, 56), P('post', 240, 220)], spawns: T4([105, 138], [375, 138], [240, 85], [240, 195]) },
+  { name: 'LAVA CROSSROADS', surf: 'rock', out: 'lava', ops: [Rc(40, 108, 400, 60), Rc(210, 28, 60, 220), E(240, 138, 50, 50)], props: [P('rock', 110, 138), P('rock', 370, 138), P('pillar', 240, 60), P('pillar', 240, 216), P('post', 70, 120), P('post', 410, 156), P('post', 225, 100), P('post', 255, 176)], spawns: T4([70, 138], [410, 138], [240, 55], [240, 220]) },
+  { name: 'JUNGLE TEMPLE', surf: 'jungle', out: 'water', ops: [E(240, 138, 210, 102)], props: [P('pillar', 150, 100), P('pillar', 330, 176), P('pillar', 330, 100), P('pillar', 150, 176), P('tree', 60, 100), P('tree', 420, 176), P('bush', 240, 138), P('post', 240, 60), P('post', 240, 216), P('post', 90, 160)], spawns: T4([110, 138], [370, 138], [240, 100], [240, 180]) },
+  { name: 'DESERT OASIS', surf: 'sand', out: 'water', ops: [E(240, 138, 212, 104), E(240, 138, 58, 34, true)], props: [P('tree', 200, 112), P('tree', 280, 164), P('cactus', 90, 100), P('cactus', 390, 176), P('rock', 130, 190), P('rock', 350, 86), P('post', 80, 138), P('post', 400, 138), P('post', 240, 50)], spawns: T4([100, 160], [380, 116], [240, 78], [240, 200]) },
+  { name: 'MOON BASE', surf: 'moon', out: 'void', ops: [E(240, 138, 192, 100), Rc(224, 20, 32, 40), Rc(224, 216, 32, 40)], props: [P('rock', 120, 100), P('rock', 360, 176), P('crystal', 360, 100), P('crystal', 120, 176), P('barrel', 240, 138), P('post', 70, 138), P('post', 410, 138), P('post', 240, 40), P('post', 240, 236)], spawns: T4([100, 138], [380, 138], [160, 90], [320, 186]) },
+  { name: 'FROSTY PEAKS', surf: 'snow', out: 'void', ops: [E(140, 140, 118, 92), E(340, 130, 128, 98), E(240, 135, 50, 40)], props: [P('pine', 90, 110), P('pine', 390, 150), P('pine', 280, 86), P('rock', 200, 190), P('rock', 330, 190), P('post', 140, 140), P('post', 340, 130), P('post', 240, 135)], spawns: T4([100, 150], [380, 120], [190, 100], [300, 180]) },
+  { name: 'SWEET CLOUDS', surf: 'purple', out: 'sky', ops: [E(240, 138, 190, 96), E(110, 70, 60, 36), E(370, 206, 60, 36)], props: [P('bump', 180, 138), P('bump', 300, 138), P('crystal', 110, 70), P('crystal', 370, 206), P('post', 240, 70), P('post', 240, 206), P('post', 90, 150)], spawns: T4([120, 150], [360, 126], [240, 100], [240, 176]) },
+  { name: 'BOG TRAIL', surf: 'mud', out: 'water', ops: [E(240, 138, 205, 98), E(150, 110, 34, 22, true), E(340, 170, 36, 22, true)], props: [P('dead', 70, 138), P('dead', 410, 138), P('log', 250, 100), P('log', 230, 180), P('bush', 150, 190), P('bush', 340, 90), P('post', 240, 138), P('post', 110, 170), P('post', 370, 110)], spawns: T4([100, 130], [380, 150], [240, 75], [240, 205]) },
+  { name: 'BRICK CASTLE', surf: 'brick', out: 'water', ops: [Rc(60, 40, 360, 190), Rc(150, 90, 180, 90, true)], props: [P('pillar', 80, 60), P('pillar', 400, 60), P('pillar', 80, 210), P('pillar', 400, 210), P('barrel', 240, 62), P('barrel', 240, 214), P('post', 110, 138), P('post', 370, 138)], spawns: T4([100, 138], [380, 138], [240, 66], [240, 210]) },
+  { name: 'VOLCANO CRATER', surf: 'lava', out: 'lava', ops: [E(240, 138, 202, 104), E(240, 138, 64, 40, true)], props: [P('rock', 100, 100), P('rock', 380, 176), P('rock', 380, 100), P('rock', 100, 176), P('pillar', 240, 50), P('pillar', 240, 226), P('post', 70, 138), P('post', 410, 138)], spawns: T4([95, 138], [385, 138], [240, 78], [240, 200]) },
+  { name: 'TWIN TOWERS', surf: 'boards', out: 'sky', ops: [Rc(40, 60, 170, 150), Rc(270, 60, 170, 150), Rc(190, 122, 100, 28)], props: [P('barrel', 70, 90), P('barrel', 410, 180), P('barrel', 410, 90), P('barrel', 70, 180), P('post', 125, 135), P('post', 355, 135), P('post', 240, 136)], spawns: T4([90, 135], [390, 135], [125, 80], [355, 190]) },
+  { name: 'GRAND ARENA', surf: 'brick', out: 'void', ops: [E(240, 138, 216, 108)], props: [P('bump', 120, 138), P('bump', 360, 138), P('bump', 240, 80), P('bump', 240, 196), P('post', 80, 90), P('post', 400, 186), P('post', 400, 90), P('post', 80, 186), P('pillar', 240, 138)], spawns: T4([100, 138], [380, 138], [170, 80], [310, 196]) },
 ];
 // every arena is bigger than the screen: the camera follows the fight. Thin paths are widened so they are not just a line.
 (function (k) {
@@ -667,7 +777,7 @@ const dirOf = f => { const a = f.aim, c = Math.cos(a), s = Math.sin(a); return M
 const G = { scene: 'title', page: 0, zombies: 2, paused: false, over: null, target: 5, slow: 0, itemT: 3, evT: 14, ev: null, wind: null, quake: 0, quakeT: 0, zoomT: 0, zx: 0, zy: 0, lastEv: '' };
 function startStage(i) {
   G.demo = false; camFresh = true; buildStage(i); fighters.length = 0; parts.length = 0; pops.length = 0; shake = 0; hitStop = 0; G.over = null; G.slow = 0; G.itemT = 3; G.evT = 14; G.ev = null; G.wind = null; G.quake = 0; G.zoomT = 0;
-  fighters.push(newFighter('player', 0, 0)); fighters[0].name = String((typeof Acct !== 'undefined' && Acct.profile ? Acct.profile.username : BN.name) || 'YOU').toUpperCase().slice(0, 12); applyChar(fighters[0], G.chr, G.main, G.alt); arrows.length = 0; fx.length = 0; replay = null; rec.length = 0; recT = 0; const nr = BN.role === 'host' ? netAddRemotes() : 0; for (let k = 0; k < G.zombies; k++) fighters.push(newFighter('zombie', k + 1 + nr, k));
+  fighters.push(newFighter('player', 0, 0)); fighters[0].name = safeName(String((typeof Acct !== 'undefined' && Acct.profile ? Acct.profile.username : BN.name) || 'YOU').toUpperCase().slice(0, 12)); applyChar(fighters[0], G.chr, G.main, G.alt); arrows.length = 0; fx.length = 0; replay = null; rec.length = 0; recT = 0; const nr = BN.role === 'host' ? netAddRemotes() : 0; for (let k = 0; k < G.zombies; k++) fighters.push(newFighter('zombie', k + 1 + nr, k));
   G.hl = G.tutStarting ? 0 : (G.hearts | 0); G.elim = []; G.podState = null; for (const f of fighters) { f.hearts = G.hl; f.out = false; } if (BN.role === 'host' && G.teamMode && !G.teamMode.fixed) { fighters.forEach((f, i) => { f.team = i % 2; }); } assignTeams(); scaleAI();
   G.scene = 'play'; G.paused = false; hits = []; keysClear(); tone(520, 1040, 0.2, 0.14, 'square'); popText(SW / 2, 50, stage.def.name, '#ffe04a', true);
   if (BN.role === 'host') netAnnounceStart();
@@ -1157,8 +1267,8 @@ function drawRope(f) {
 // ================================================================ ONLINE: rooms by code, the host runs the game, friends send their buttons and draw what the host sees
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', ICE_SERVERS = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
 const BN = { role: null, code: '', me: '', name: 'PLAYER', rt: null, peers: {}, roster: [], status: '', err: '', stageSel: 0, link: null, myNid: -1, hostId: null, rin: {}, objs: {}, snap: null, snapSeq: 0, snapT: 0, inT: 0, cnt: [0, 0, 0, 0, 0, 0, 0], evOut: [], joined: false, tries: 0, cands: [0, 1, 2, 3], votes: {}, cap: 6, autoStart: null };
-try { BN.name = (localStorage.getItem('dd_brawl_name') || '').slice(0, 10) || ('PLAYER' + (100 + (Math.random() * 900 | 0))); } catch (e) { BN.name = 'PLAYER' + (100 + (Math.random() * 900 | 0)); }
-const cleanName = n => String(n || '').toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 16) || 'PLAYER';
+try { BN.name = (localStorage.getItem('dd_brawl_name') || '').slice(0, 10) || ('PLAYER' + (100 + (Math.random() * 900 | 0))); } catch (e) { BN.name = 'PLAYER' + (100 + (Math.random() * 900 | 0)); } BN.name = safeName(BN.name);
+const cleanName = n => { const s = String(n || '').toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 16) || 'PLAYER'; return safeName(s); };
 const rnd = (v, k) => Math.round(v * k) / k, r1 = v => rnd(v || 0, 10), r2 = v => rnd(v || 0, 100), r3 = v => rnd(v || 0, 1000);
 let NIDC = 0;
 // every fighter gets an id that stays the same for the whole round, so the friends' screens can follow it
@@ -1200,6 +1310,7 @@ function bnPickMap() {
 // ---- the room (host side)
 function bnHostInit(code) { BN.role = 'host'; BN.code = code || BN.code; BN.joined = true; BN.roster = [Object.assign({ id: BN.me, slot: 0 }, bnPick())]; BN.rin = {}; BN.cands = bnRoll(); BN.votes = {}; BN.err = ''; G.scene = 'lobby'; hits = []; }
 function bnHostGot(from, m) {
+  if (m && m.t === 'chat') { chatHostGot(from, m); return; }
   if (m.t === 'join') {
     if (BN.roster.find(e => e.id === from)) return;
     if (BN.roster.length >= BN.cap || G.scene === 'play') { bnSend(from, 'safe', { t: 'full' }); return; }
@@ -1268,6 +1379,7 @@ function netHostTick(dt) {
 
 // ---- the friend's side
 function bnClientGot(from, m) {
+  if (m && m.t === 'chat') { chatClientGot(m); return; }
   if (m.t === 'welcome') { BN.joined = true; BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; G.ffa = !!m.ffa; if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes || {}; } G.target = m.target || G.target; BN.stageSel = m.stage || 0; BN.err = ''; G.scene = (m.auto && BN.roster.length < BN.cap) ? 'queue' : 'lobby'; hits = []; BN.status = ''; }
   else if (m.t === 'roster') { BN.roster = m.roster; BN.cap = m.cap | 0 || 6; BN.kind = m.kind || 'room'; BN.teamsOn = !!m.tm; G.ffa = !!m.ffa; BN.cd = +m.cd || 0; if (G.scene === 'queue' && BN.roster.length >= BN.cap && BN.joined) { G.scene = 'lobby'; hits = []; } if (m.auto) BN.autoStart = BN.autoStart || { size: m.ranked | 0, t: 0 }; G.ranked = m.ranked | 0; if (Array.isArray(m.cands)) { BN.cands = m.cands.slice(0, 4).map(x => x | 0); BN.votes = m.votes && typeof m.votes === 'object' ? m.votes : {}; } BN.stageSel = m.stage | 0; G.target = m.target || G.target; if (typeof m.hearts === 'number') G.hearts = m.hearts | 0; G.zombies = m.zombies | 0; }
   else if (m.t === 'full') { BN.err = 'That room is full or already playing.'; bnLeave(); }
@@ -1543,7 +1655,7 @@ const Acct = {
   after() { BN.name = this.profile.username.toUpperCase().slice(0, 16); Inbox.start(); this.loadFriends().catch(() => { }); pullSave(); rankPull(); },
   async signUp(name, pass, agreed) {
     try { if (Date.now() - (+localStorage.getItem('dd_su') || 0) < 60000) throw new Error('Please wait a minute before making another account'); } catch (e) { if (/wait a minute/.test(e.message)) throw e; }
-    name = (name || '').trim(); if (!agreed) throw new Error('Please tick the box to accept the Privacy Policy'); if (!this.validName(name)) throw new Error('Name: 3-16 letters, numbers or _'); if ((pass || '').length < 6) throw new Error('Password: at least 6 characters');
+    name = (name || '').trim(); if (!agreed) throw new Error('Please tick the box to accept the Privacy Policy'); if (!this.validName(name)) throw new Error('Name: 3-16 letters, numbers or _'); if (nameBad(name)) throw new Error('Please pick a different name'); if ((pass || '').length < 6) throw new Error('Password: at least 6 characters');
     const sess = await this.api('/auth/v1/signup', { method: 'POST', auth: false, body: { email: this.email(name), password: pass } }); if (!sess || !sess.access_token) throw new Error('Could not make the account. Try another name.');
     this.setSession(sess); try { localStorage.setItem('dd_su', String(Date.now())); } catch (e) { }
     await this.api('/rest/v1/profiles', { method: 'POST', body: { id: sess.user.id, username: name, best_stage: 0 } }); this.profile = { username: name }; this.user = sess.user; this.after();
@@ -1564,7 +1676,7 @@ const Inbox = {
   rt: null, pop: null, starting: false,
   async start() {
     if (this.rt || this.starting || !Acct.profile || typeof BrokerRT === 'undefined' || typeof crypto === 'undefined' || !crypto.subtle) return; this.starting = true;
-    try { const rt = new BrokerRT(BROKERS); rt.on('broadcast', ({ event, payload }) => { if (event === 'invite') Inbox.got(payload); }); await rt.join('brawl-inbox-' + Acct.profile.username.toLowerCase(), bnId()); rt.track({ inbox: 1 }); this.rt = rt; } catch (e) { }
+    try { const rt = new BrokerRT(BROKERS); rt.on('broadcast', ({ event, payload }) => { if (event === 'invite') Inbox.got(payload); else if (event === 'dm') Inbox.gotDm(payload); }); await rt.join('brawl-inbox-' + Acct.profile.username.toLowerCase(), bnId()); rt.track({ inbox: 1 }); this.rt = rt; } catch (e) { }
     this.starting = false;
   },
   stop() { if (this.rt) { try { this.rt.close(); } catch (e) { } this.rt = null; } },
@@ -1595,12 +1707,12 @@ function friendsScreen() {
   write('FRIENDS', mid, small ? 18 : 26, '#ffe04a', small ? 18 : 26);
   if (!Acct.user) { write('Sign in to add friends and invite them.', mid, H / 2 - 20, '#ffffff', 14); button(mid - 90, H / 2, 180, 40, 'SIGN IN', '#2c9a50', () => openAccount(), 15); }
   else {
-    write('You are ' + Acct.profile.username + '   -   wins ' + Stats.wins + ' / ' + Stats.matches + ' matches', mid, small ? 38 : 50, '#c9d0ff', small ? 10 : 12);
+    write('You are ' + safeName(Acct.profile.username) + '   -   wins ' + Stats.wins + ' / ' + Stats.matches + ' matches', mid, small ? 38 : 50, '#c9d0ff', small ? 10 : 12);
     const list = Acct.friends.slice().sort((a, b) => (a.status === 'pending' && a.incoming ? -1 : 0) - (b.status === 'pending' && b.incoming ? -1 : 0)), rh = small ? 30 : 38, rw = Math.min(460, W - 20), rx = mid - rw / 2, ry = small ? 50 : 64, maxRows = Math.max(2, Math.floor((H - ry - (small ? 56 : 70)) / (rh + 4)));
     if (!list.length) write('No friends yet. Press ADD FRIEND and type a player name.', mid, ry + 30, '#9aa4d8', small ? 10 : 12);
     list.slice(0, maxRows).forEach((fr, i) => {
-      const y = ry + i * (rh + 4); box(rx, y, rw, rh, fr.status === 'accepted' ? '#232a48' : '#3a2a4a'); write(fr.username, rx + 10, y + rh / 2, '#ffffff', small ? 11 : 13, 'left');
-      if (fr.status === 'accepted') { const inRoom = BN.role === 'host' || BN.role === 'client'; if (inRoom && BN.code) button(rx + rw - 190, y + 3, 90, rh - 6, 'INVITE', '#2c9a50', () => frDo(async () => { const ok = await Inbox.invite(fr.username, BN.code); frMsg = ok ? 'Invite sent to ' + fr.username : 'Could not send the invite'; }), small ? 10 : 11); button(rx + rw - 94, y + 3, 86, rh - 6, 'REMOVE', '#8a2a3a', () => frDo(() => Acct.removeFriend(fr.username)), small ? 9 : 10); }
+      const y = ry + i * (rh + 4); box(rx, y, rw, rh, fr.status === 'accepted' ? '#232a48' : '#3a2a4a'); write(safeName(fr.username), rx + 10, y + rh / 2, '#ffffff', small ? 11 : 13, 'left');
+      if (fr.status === 'accepted') { const inRoom = BN.role === 'host' || BN.role === 'client'; if (dmOn()) { const cx_ = inRoom && BN.code ? rx + rw - 286 : rx + rw - 190, u_ = CHAT.unread[fr.username] || 0; button(cx_, y + 3, 90, rh - 6, 'CHAT' + (u_ ? ' (' + u_ + ')' : ''), u_ ? '#c8802a' : '#3a5a9a', () => chatOpen('dm', fr.username), small ? 10 : 11); } if (inRoom && BN.code) button(rx + rw - 190, y + 3, 90, rh - 6, 'INVITE', '#2c9a50', () => frDo(async () => { const ok = await Inbox.invite(fr.username, BN.code); frMsg = ok ? 'Invite sent to ' + fr.username : 'Could not send the invite'; }), small ? 10 : 11); button(rx + rw - 94, y + 3, 86, rh - 6, 'REMOVE', '#8a2a3a', () => frDo(() => Acct.removeFriend(fr.username)), small ? 9 : 10); }
       else if (fr.incoming) { button(rx + rw - 190, y + 3, 90, rh - 6, 'ACCEPT', '#2c9a50', () => frDo(() => Acct.answerFriend(fr.username, true)), small ? 10 : 11); button(rx + rw - 94, y + 3, 86, rh - 6, 'NO', '#8a2a3a', () => frDo(() => Acct.answerFriend(fr.username, false)), small ? 10 : 11); }
       else write('waiting...', rx + rw - 14, y + rh / 2, '#9aa4d8', 10, 'right');
     });
@@ -1855,7 +1967,7 @@ function scaleAI() { const D = DIFFS[G.diff] || DIFFS[1]; G.diffWarn = D.warn; G
 // computer fighters that pose as players in online matches (they have a name and a real fighter, and are never called bots)
 function addBots(n, teamOf) {
   const used = new Set(fighters.map(f => f.name)), pool = BOT_NAMES.filter(x => !used.has(x)).sort(() => Math.random() - 0.5); let made = 0;
-  for (let k = 0; k < n; k++) { const f = newFighter('player', fighters.length, 0), peak = Math.min(7, RankState ? RankState.peak : 0), ci = ((Math.random() * (peak + 1) | 0) * 16) + (Math.random() * 16 | 0); f.bot = true; applyChar(f, ci, 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.name = pool[k % pool.length] || ('PLAYER' + (100 + k)); if (teamOf) f.team = teamOf(k); fighters.push(f); made++; }
+  for (let k = 0; k < n; k++) { const f = newFighter('player', fighters.length, 0), peak = Math.min(7, RankState ? RankState.peak : 0), ci = randChar(peak); f.bot = true; applyChar(f, ci, 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.name = pool[k % pool.length] || ('PLAYER' + (100 + k)); if (teamOf) f.team = teamOf(k); fighters.push(f); made++; }
   return made;
 }
 
@@ -2051,6 +2163,27 @@ CHARS.slice(0, 16).forEach((c, i) => { const [shape, el, mv] = BRONZE_KIT[i], wi
     CHARS.push(c); genSpecial('g' + idx, role[3], E, 1 + r * 0.02);
   }
 })();
+// ---------------------------------------------------------------- 80 MORE FIGHTERS: 10 new ones for every rank (indices 128..207: 128 + rank * 10 + n)
+const ROLES2 = [
+  ['GLADIATOR', 'great', 'sprinter', 'leap', [0.0, 0.14, 0.04, -0.05, -0.04]], ['NINJA', 'dagger', 'dasher', 'dash', [0.1, -0.12, 0.03, 0.05, 0.12]], ['SHAMAN', 'staff', 'zigzag', 'rain', [0.0, -0.02, 0.02, 0.1, 0.02]], ['BERSERKER', 'axe', 'sprinter', 'buff', [0.03, 0.08, 0.06, -0.05, 0.0]],
+  ['ENGINEER', 'bolt', 'snappy', 'trap', [0.02, 0.0, 0.0, 0.08, 0.04]], ['PALADIN', 'spear', 'heavy', 'nova', [-0.05, 0.14, 0.02, 0.04, -0.04]], ['BANDIT', 'claws', 'hopper', 'dash', [0.08, -0.06, 0.03, 0.0, 0.1]], ['WIZARD', 'bolt', 'glide', 'chain', [0.02, -0.08, 0.04, 0.1, 0.0]],
+  ['GUARD', 'hammer', 'heavy', 'quake', [-0.07, 0.2, 0.03, -0.04, -0.06]], ['HUNTER', 'whip', 'normal', 'beam', [0.05, -0.04, 0.0, 0.12, 0.06]],
+];
+const THEMES2 = ['ROOKIE'].concat(THEMES);
+(function genRoster2() {
+  for (let r = 0; r < 8; r++) for (let j = 0; j < 10; j++) {
+    const idx = 128 + r * 10 + j, role = ROLES2[j], rnd = rng(idx * 6007 + 29), E = ELEMS[(j * 7 + r * 3 + 2) % 9], hue = (r === 0 ? 24 : THEME_HUE[r - 1]) + j * 36 + 11, id = 'w' + idx, wid = id;
+    makeWeapon(id, role[1], E.id, 1);
+    const st = role[4], sj = () => (rnd() - 0.5) * 0.05, accKind = ACC_KINDS[(j * 3 + r * 5 + 7) % 16], a1 = hsl(hue, 0.7, 0.55), a2 = hsl(hue + 40, 0.85, 0.75);
+    const c = { name: THEMES2[r] + ' ' + role[0], rank: r, elem: E.id, wid, mv: role[2], sp: 'g' + idx, acc: 'p' + idx, accGen: () => procAcc(accKind, a1, a2),
+      pal: { jacket: [hsl(hue, 0.75, 0.8), hsl(hue, 0.7, 0.6), hsl(hue, 0.65, 0.42), hsl(hue, 0.6, 0.26)], band: hsl(hue + 180, 0.8, 0.55), bandHi: hsl(hue + 180, 0.8, 0.75), bandLo: hsl(hue + 180, 0.8, 0.35), boot: hsl(hue, 0.4, 0.2), bootHi: hsl(hue, 0.4, 0.34) },
+      spd: 1 + st[0] + sj(), wt: 1 + st[1] + sj(), pow: 1 + st[2] + sj() + r * 0.004, hk: 1 + st[3] + sj(), hkcd: 1 - st[3] * 0.5, rl: 1 + st[4] + sj(), rlcd: 1 - st[4] * 0.8, main: 'sword', alt: j % 2 ? 'bow' : 'spear', tag: WDEFS[id].name + '. ' + MOVES[role[2]] + '.' };
+    CHARS.push(c); genSpecial('g' + idx, role[3], E, 1 + r * 0.02);
+  }
+})();
+// a random fighter that a player of rank `peak` could pick (used by computer players): 26 per rank
+const randChar = peak => { const r = Math.random() * (peak + 1) | 0, k = Math.random() * 26 | 0; return k < 16 ? r * 16 + k : 128 + r * 10 + (k - 16); };
+const charAt = (rank, i) => i < 16 ? rank * 16 + i : 128 + rank * 10 + (i - 16);
 // weapon choice is part of the fighter now
 const _applyChar2 = applyChar;
 applyChar = function (f, ci, main, alt) { _applyChar2(f, ci, main, alt); const c = CHARS[ci] || CHARS[0]; if (c.wid) f.main = c.wid; f.mv = c.mv || 'normal'; };
@@ -2153,7 +2286,7 @@ function rankBadge(x, y, w) {
   box(x, y, w, 34, '#232a48'); write(RANKS[r], x + 8, y + 11, RANK_COL[r], 13, 'left'); write(RankState.pts + (nxt ? ' / ' + nxt : '') + ' pts', x + w - 8, y + 11, '#c9d0ff', 10, 'right');
   sx.fillStyle = OUT; sx.fillRect(x + 8, y + 22, w - 16, 7); sx.fillStyle = '#10142a'; sx.fillRect(x + 9, y + 23, w - 18, 5); sx.fillStyle = RANK_COL[r]; sx.fillRect(x + 9, y + 23, (w - 18) * u, 5);
 }
-G.tab = Math.min(7, (CHARS[G.chr] && CHARS[G.chr].rank) || 0); if (!unlocked(G.chr)) { G.chr = 0; G.tab = 0; }
+G.tab = Math.min(7, (CHARS[G.chr] && CHARS[G.chr].rank) || 0); G.cpage = G.chr >= 128 ? 1 : 0; if (!unlocked(G.chr)) { G.chr = 0; G.tab = 0; G.cpage = 0; }
 // the fighter screen: 8 rank tabs, 16 fighters each
 function charScreen() {
   const W = innerWidth, H = innerHeight, small = W < 620 || H < 430; menuBack();
@@ -2162,8 +2295,8 @@ function charScreen() {
   const tw = (leftW - 16 - 7 * 3) / 8;
   for (let r = 0; r < 8; r++) { const x = 8 + r * (tw + 3), lock = r > RankState.peak, sel = r === G.tab; button(x, top, tw, tabH, lock ? 'x' : RANKS[r].slice(0, small ? 3 : 4), sel ? RANK_COL[r] : lock ? '#2a2e44' : '#3a4468', () => { G.tab = r; }, small ? 10 : 12, lock ? '#8a94b8' : '#ffffff'); }
   const gy = top + tabH + gap, cols = 4, cw = Math.floor((leftW - 16 - (cols - 1) * gap) / cols), ch = Math.min(Math.floor(cw * 1.1), Math.floor((H - gy - foot - 3 * gap) / 4));
-  for (let i = 0; i < 16; i++) {
-    const idx = G.tab * 16 + i, c = CHARS[idx], x = 8 + (i % cols) * (cw + gap), y = gy + Math.floor(i / cols) * (ch + gap), sel = idx === G.chr, lock = c.rank > RankState.peak;
+  for (let i = 0; i < (G.cpage ? 10 : 16); i++) {
+    const idx = G.cpage ? 128 + G.tab * 10 + i : G.tab * 16 + i, c = CHARS[idx], x = 8 + (i % cols) * (cw + gap), y = gy + Math.floor(i / cols) * (ch + gap), sel = idx === G.chr, lock = c.rank > RankState.peak;
     box(x, y, cw, ch, lock ? '#1a1e30' : sel ? '#3a5a9a' : '#232a48'); if (sel) { sx.strokeStyle = '#ffe04a'; sx.lineWidth = 3; sx.strokeRect(x - 2, y - 2, cw + 4, ch + 4); }
     if (lock) { write('LOCKED', x + cw / 2, y + ch / 2 - 6, '#6a7498', small ? 9 : 11); write(RANKS[c.rank], x + cw / 2, y + ch / 2 + 8, RANK_COL[c.rank], small ? 8 : 10); }
     else { const set = heroMenu(idx), fr = sel ? set.down.run[Math.floor(T * 12) % 8] : set.down.idle[Math.floor(T * 3) % 4], s = Math.min((cw - 10) / 36, (ch - 20) / 44); sx.imageSmoothingEnabled = false; const fy_ = y + ch - 17 - 4 * s; sx.save(); sx.beginPath(); sx.rect(x, y, cw, ch - 17); sx.clip(); sx.drawImage(fr, x + cw / 2 - 18 * s, fy_ - 31 * s, 36 * s, 36 * s); accDraw(sx, idx, x + cw / 2, fy_, s, T); sx.restore(); write(c.name, x + cw / 2, y + ch - 9, '#ffffff', clamp(cw / Math.max(6, c.name.length) * 1.6, 8, 12)); }
@@ -2183,6 +2316,7 @@ function charScreen() {
     bars.slice(0, nb).forEach(([n, v, lo, hi], k) => { const y = bTop + k * (bh + bgap); write(n, bx, y + bh / 2, '#ffffff', small ? 8 : 9, 'left'); const x0 = bx + (small ? 44 : 58), w = Math.max(20, bw - (small ? 44 : 58)); sx.fillStyle = OUT; sx.fillRect(x0 - 1, y - 1, w + 2, bh + 2); sx.fillStyle = '#10142a'; sx.fillRect(x0, y, w, bh); const u = clamp((v - lo) / (hi - lo), 0.08, 1); sx.fillStyle = u > 0.66 ? '#5ae05a' : u > 0.33 ? '#ffd23a' : '#ff8a5a'; sx.fillRect(x0, y, w * u, bh); });
     const ay = py + ph - (small ? 28 : 36); write('SECOND WEAPON (F)', bx, ay - 8, '#ffffff', small ? 8 : 9, 'left'); const n = ALTS.length, g2 = 4, w2 = (pw - 24 - (n - 1) * g2) / n; ALTS.forEach((id, k) => { const x = bx + k * (w2 + g2), sel = G.alt === id; box(x, ay, w2, small ? 20 : 26, sel ? '#c8802a' : '#3a3f58'); write(WNAME[id], x + w2 / 2, ay + (small ? 10 : 13), '#ffffff', small ? 8 : 10); hits.push({ x, y: ay, w: w2, h: small ? 20 : 26, fn: () => { G.alt = id; savePick(); tone(700, 1000, 0.08, 0.1, 'square'); } }); });
   }
+  button(106, H - foot + 8, Math.min(150, leftW - 100), small ? 30 : 36, G.cpage ? '< FIRST 16' : 'MORE FIGHTERS >', '#3a5a9a', () => { G.cpage = G.cpage ? 0 : 1; hits = []; }, small ? 11 : 12);
   const room = !!BN.role; button(10, H - foot + 8, 90, small ? 30 : 36, '< BACK', '#3a3f58', () => { if (room) { bnSetPick(); G.scene = BN.joined ? 'lobby' : 'online'; } else G.scene = 'title'; hits = []; }, 12);
   button(W - 170, H - foot + 8, 160, small ? 30 : 36, room ? 'DONE' : 'NEXT: ARENA >', '#2c9a50', () => { if (room) { bnSetPick(); G.scene = BN.joined ? 'lobby' : 'online'; } else G.scene = 'select'; hits = []; }, 13);
 }
@@ -2236,7 +2370,7 @@ function onlineScreen() {
   rankBadge(rx + 10, y0 + 28, pw - 20); const bw3 = (pw - 20 - 12) / 3; ['1v1', '2v2', '3v3'].forEach((t, i) => button(rx + 10 + i * (bw3 + 6), y0 + 28 + 34 + gap, bw3, bh + 6, t, '#c8802a', () => rqStart(i + 1), small ? 14 : 17));
   { const fy = y0 + 28 + 34 + gap + bh + 6 + 8; button(rx + 10, fy, pw - 20, bh, 'FFA  -  FREE FOR ALL (6 PLAYERS)', '#a83a8a', () => rqStart(0), small ? 12 : 14); write('Win to climb, lose to drop.', rx + pw / 2, fy + bh + (small ? 12 : 16), '#9aa4d8', small ? 10 : 11); write('Higher ranks unlock more fighters.', rx + pw / 2, fy + bh + (small ? 25 : 32), '#9aa4d8', small ? 10 : 11); }
   const by = H - (small ? 46 : 58), n = 4, bw = Math.min(150, (W - 20 - (n - 1) * 6) / n), x0 = mid - (n * bw + (n - 1) * 6) / 2, h = small ? 32 : 40;
-  button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12); button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
+  button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12); button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { if (nameBad(String(t).toUpperCase())) { BN.err = 'Please pick a different name'; return; } BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
   button(x0 + 2 * (bw + 6), by, bw, h, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 12); button(x0 + 3 * (bw + 6), by, bw, h, Acct.user ? 'FRIENDS' + (Acct.requests() ? ' !' : '') : 'SIGN IN', '#3a5a9a', () => { if (Acct.user) { G.scene = 'friends'; Acct.loadFriends().catch(() => { }); } else openAccount(); }, 12);
   if (BN.status) write(BN.status, mid, H - (small ? 62 : 78), '#ffe04a', small ? 11 : 14); if (BN.err) write(BN.err, mid, H - (small ? 62 : 78), '#ff7a6a', small ? 10 : 13);
 }
@@ -2300,7 +2434,7 @@ function rqTick(dt) {
 // the roster takes on quiet computer players once all the real players are in
 function addBotEntry(A) {
   let slot = 0; while (BN.roster.some(e => e.slot === slot)) slot++; const used = new Set(BN.roster.map(e => e.name)), pool = BOT_NAMES.filter(x => !used.has(x)), peak = Math.min(7, RankState.peak | 0);
-  const ci = ((Math.random() * (peak + 1) | 0) * 16) + (Math.random() * 16 | 0), teamCnt = [0, 0, 0]; for (const e of BN.roster) teamCnt[e.team === 1 ? 1 : 0]++; const t = G.ffa ? undefined : teamCnt[0] <= teamCnt[1] ? 0 : 1;
+  const ci = randChar(peak), teamCnt = [0, 0, 0]; for (const e of BN.roster) teamCnt[e.team === 1 ? 1 : 0]++; const t = G.ffa ? undefined : teamCnt[0] <= teamCnt[1] ? 0 : 1;
   BN.roster.push({ id: 'bot' + A.botsIn + '_' + slot, slot, name: pool[Math.random() * pool.length | 0] || 'PLAYER' + slot, chr: ci, main: 'sword', alt: Math.random() < 0.5 ? 'spear' : 'bow', team: t, bot: true });
   A.botsIn++; const id = BN.roster[BN.roster.length - 1].id; setTimeout(() => { if (BN.role === 'host' && BN.roster.some(e => e.id === id) && BN.cands.length) { BN.votes[id] = BN.cands[Math.random() * BN.cands.length | 0]; bnEach('safe', bnRosterMsg()); } }, 1500 + Math.random() * 3500);
   bnEach('safe', bnRosterMsg());
@@ -2360,7 +2494,7 @@ function startDemo() {
   const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode, ranked: G.ranked, botMatch: G.botMatch }; G.zombies = 0; G.hearts = 0; G.target = 9999; G.teamMode = { assign: i => i % 2 }; G.ranked = 0; G.tutStarting = false;
   startStage(stg); G.teamMode = keep.teamMode; G.zombies = keep.zombies; G.hearts = keep.hearts; G.ranked = keep.ranked; G.botMatch = keep.botMatch;
   // six fighters from all over the roster, three against three
-  const picks = []; while (picks.length < DEMO_N) { const ci = ((Math.random() * 8 | 0) * 16) + (Math.random() * 16 | 0); if (!picks.includes(ci)) picks.push(ci); }
+  const picks = []; while (picks.length < DEMO_N) { const ci = randChar(7); if (!picks.includes(ci)) picks.push(ci); }
   fighters.length = 1; fighters[0].bot = true; fighters[0].name = ''; fighters[0].team = 0; applyChar(fighters[0], picks[0], 'sword', 'spear'); fighters[0].hearts = undefined;
   for (let i = 1; i < DEMO_N; i++) { const f = newFighter('player', i, 0); f.bot = true; applyChar(f, picks[i], 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.team = i % 2; f.name = ''; fighters.push(f); }
   fighters.forEach((f, i) => { f.team = i % 2; f.spd = (f.spd || 1) * 1.12; }); { const cx = stage.spawns.reduce((a, q) => a + q[0], 0) / stage.spawns.length, cy = stage.spawns.reduce((a, q) => a + q[1], 0) / stage.spawns.length; fighters.forEach((f, i) => { const an = i / DEMO_N * TAU, x = cx + Math.cos(an) * 70, y = cy + Math.sin(an) * 44; if (inside(x, y)) { f.x = x; f.y = y; } }); }
@@ -2386,7 +2520,7 @@ function drawDemoBackdrop() {
 // ---------------------------------------------------------------- typing inside the game (no browser pop-ups): a text box with an on-screen keyboard
 const ASK = { open: null };
 function askText(title, initial, max, kind, cb) { ASK.open = { title, text: String(initial || '').slice(0, max), max, kind, cb, shift: false, t: T }; hits = []; }
-const askAllowed = (o, ch) => o.kind === 'code' ? /[A-Za-z0-9]/.test(ch) : o.kind === 'pass' ? /[\x21-\x7e]/.test(ch) : /[A-Za-z0-9_]/.test(ch), askLower = o => o.kind === 'friend' || o.kind === 'pass';
+const askAllowed = (o, ch) => o.kind === 'chat' ? /^[\p{L}\p{N} _.,!?'\-:()]$/u.test(ch) : o.kind === 'code' ? /[A-Za-z0-9]/.test(ch) : o.kind === 'pass' ? /[\x21-\x7e]/.test(ch) : /[A-Za-z0-9_]/.test(ch), askLower = o => o.kind === 'friend' || o.kind === 'pass' || o.kind === 'chat';
 function askAdd(ch) { const o = ASK.open; if (!o || o.text.length >= o.max || !askAllowed(o, ch)) return; o.text += askLower(o) ? ch : ch.toUpperCase(); tone(900, 1100, 0.04, 0.08, 'square'); if (o.shift) o.shift = false; }
 function askDone(ok) { const o = ASK.open; if (!o) return; ASK.open = null; hits = []; if (ok && o.text) o.cb(o.kind === 'code' ? o.text.toUpperCase() : o.text); }
 function askKey(e) {
@@ -2396,18 +2530,19 @@ function askKey(e) {
 }
 function askDraw() {
   const o = ASK.open; if (!o) return; const W = innerWidth, H = innerHeight, small = H < 430 || W < 620; hits = [];
-  sx.fillStyle = 'rgba(4,6,16,0.97)'; sx.fillRect(0, 0, W, H);
+  sx.fillStyle = o.kind === 'chat' ? 'rgba(4,6,16,0.82)' : 'rgba(4,6,16,0.97)'; sx.fillRect(0, 0, W, H);
   const pw = Math.min(560, W - 16), px0 = W / 2 - pw / 2, ty = small ? 10 : 24;
   write(o.title, W / 2, ty + 10, '#ffe04a', small ? 16 : 22);
   const fh = small ? 36 : 48, fy = ty + (small ? 26 : 40); box(px0, fy, pw, fh, '#0e1226'); const cur = Math.floor((T - o.t) * 2) % 2 === 0 ? '|' : ' ';
   write((o.kind === 'pass' ? '*'.repeat(o.text.length) : o.text) + cur, W / 2, fy + fh / 2 + 1, '#ffffff', small ? 18 : 24);
-  const rows = ['1234567890', 'QWERTYUIOP', o.kind === 'code' ? 'ASDFGHJKL' : 'ASDFGHJKL_', 'ZXCVBNM'], gap = small ? 3 : 5, top = fy + fh + (small ? 10 : 16), avail = H - top - (small ? 44 : 60), kh = Math.max(24, Math.min(46, Math.floor((avail - gap * 3) / 4))), kw = Math.min(50, Math.floor((pw - gap * 9) / 10));
+  const rows = ['1234567890', 'QWERTYUIOP', o.kind === 'code' ? 'ASDFGHJKL' : 'ASDFGHJKL_', 'ZXCVBNM'], gap = small ? 3 : 5, top = fy + fh + (small ? 10 : 16), avail = H - top - (small ? 44 : 60), rN = o.kind === 'chat' ? 5 : 4, kh = Math.max(22, Math.min(46, Math.floor((avail - gap * (rN - 1)) / rN))), kw = Math.min(50, Math.floor((pw - gap * 9) / 10));
   rows.forEach((row, ri) => {
     const n = row.length + (ri === 3 ? (askLower(o) ? 3 : 2) : 0), rw = n * kw + (n - 1) * gap; let x = W / 2 - rw / 2; const y = top + ri * (kh + gap);
     if (ri === 3 && askLower(o)) { button(x, y, kw, kh, 'ABC', o.shift ? '#c8802a' : '#3a3f58', () => { o.shift = !o.shift; }, 11); x += kw + gap; }
     for (const ch of row) { const lab = askLower(o) && !o.shift ? ch.toLowerCase() : ch; button(x, y, kw, kh, lab, '#3a4468', () => askAdd(askLower(o) && !o.shift ? ch.toLowerCase() : ch), small ? 14 : 17); x += kw + gap; }
     if (ri === 3) { button(x, y, kw * 2 + gap, kh, 'DEL', '#8a2a3a', () => { o.text = o.text.slice(0, -1); }, 12); }
   });
+  if (o.kind === 'chat') { const y5 = top + 4 * (kh + gap), sw = kw * 4 + gap * 3, n5 = 5, tw = sw + n5 * (kw + gap); let x5 = W / 2 - (sw + gap + 5 * kw + 4 * gap) / 2; button(x5, y5, sw, kh, 'SPACE', '#3a4468', () => askAdd(' '), 12); x5 += sw + gap; for (const ch of ['.', ',', '!', '?', "'"]) { button(x5, y5, kw, kh, ch, '#3a4468', () => askAdd(ch), small ? 14 : 17); x5 += kw + gap; } }
   const by = H - (small ? 40 : 52), bw = Math.min(170, (W - 30) / 2); button(W / 2 - bw - 6, by, bw, small ? 32 : 40, 'CANCEL', '#3a3f58', () => askDone(false), 14); button(W / 2 + 6, by, bw, small ? 32 : 40, 'OK', '#2c9a50', () => askDone(true), 15);
 }
 
@@ -2662,7 +2797,7 @@ function cgbOnline() {
   write('Share the invite link or the 5-letter code.', mid, y0 + 14 + 2 * (bh + gap) + 8, '#9aa4d8', small ? 9 : 11);
   const by = H - (small ? 46 : 58), n = 3, bw = Math.min(150, (W - 20 - (n - 1) * 6) / n), x0 = mid - (n * bw + (n - 1) * 6) / 2, h = small ? 32 : 40;
   button(x0, by, bw, h, '< BACK', '#3a3f58', () => { bnLeave(); G.scene = 'title'; hits = []; }, 12);
-  button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
+  button(x0 + (bw + 6), by, bw, h, 'NAME: ' + BN.name, '#3a3f58', () => askText('YOUR NAME', BN.name, 16, 'name', t => { if (nameBad(String(t).toUpperCase())) { BN.err = 'Please pick a different name'; return; } BN.name = cleanName(t); try { localStorage.setItem('dd_brawl_name', BN.name); } catch (e) { } }), 11);
   button(x0 + 2 * (bw + 6), by, bw, h, 'FIGHTER', '#3a3f58', () => { G.scene = 'chars'; hits = []; }, 12);
   if (BN.status) write(BN.status, mid, H - (small ? 62 : 78), '#ffe04a', small ? 11 : 14); if (BN.err) write(BN.err, mid, H - (small ? 62 : 78), '#ff7a6a', small ? 10 : 13);
 }
@@ -2787,9 +2922,9 @@ const RTL = () => LANG === 'ar' || LANG === 'ur';
 function trFit(en, out, size) { if (out === en) return size; const w0 = sx.measureText(en).width, w1 = sx.measureText(out).width; return w1 > w0 * 1.08 && w0 > 0 ? Math.max(9, size * (w0 * 1.08) / w1) : size; }
 
 // ---------------------------------------------------------------- settings
-const SET = { vol: 80, vib: true, lefty: false, tsz: 1, binds: {} };
+const SET = { vol: 80, vib: true, lefty: false, tsz: 1, chat: true, binds: {} };
 const ACTIONS = [['up', 'MOVE UP', 'KeyW'], ['down', 'MOVE DOWN', 'KeyS'], ['left', 'MOVE LEFT', 'KeyA'], ['right', 'MOVE RIGHT', 'KeyD'], ['roll', 'ROLL', 'Space'], ['atk', 'WEAPON', 'KeyJ'], ['spear', 'SECOND WEAPON', 'KeyF'], ['hook', 'GRAPPLE', 'KeyE'], ['item', 'USE ITEM', 'KeyQ'], ['special', 'SPECIAL', 'KeyZ'], ['taunt', 'TAUNT', 'KeyT'], ['replay', 'REPLAY', 'KeyV']];
-try { const s = JSON.parse(localStorage.getItem('dd_brawl_set') || '{}'); if (typeof s.vol === 'number') SET.vol = Math.max(0, Math.min(100, s.vol)); if (s.vib === false) SET.vib = false; if (s.lefty) SET.lefty = true; if ([0.85, 1, 1.2].includes(s.tsz)) SET.tsz = s.tsz; if (s.binds && typeof s.binds === 'object') for (const [id, , def] of ACTIONS) if (typeof s.binds[id] === 'string' && /^[A-Za-z0-9]{1,16}$/.test(s.binds[id])) SET.binds[id] = s.binds[id]; } catch (e) { }
+try { const s = JSON.parse(localStorage.getItem('dd_brawl_set') || '{}'); if (typeof s.vol === 'number') SET.vol = Math.max(0, Math.min(100, s.vol)); if (s.vib === false) SET.vib = false; if (s.chat === false) SET.chat = false; if (s.lefty) SET.lefty = true; if ([0.85, 1, 1.2].includes(s.tsz)) SET.tsz = s.tsz; if (s.binds && typeof s.binds === 'object') for (const [id, , def] of ACTIONS) if (typeof s.binds[id] === 'string' && /^[A-Za-z0-9]{1,16}$/.test(s.binds[id])) SET.binds[id] = s.binds[id]; } catch (e) { }
 const saveSet = () => { try { localStorage.setItem('dd_brawl_set', JSON.stringify(SET)); } catch (e) { } };
 let KREV = {}, KOFF = {};
 function keyRebuild() { KREV = {}; KOFF = {}; const moved = []; for (const [id, , def] of ACTIONS) { const b = SET.binds[id]; if (b && b !== def) { KREV[b] = def; moved.push(def); } } for (const d of moved) if (!KREV[d]) KOFF[d] = 1; }
@@ -2813,7 +2948,8 @@ function settingsScreen() {
     button(sx0 + sw + 8, y0, 34, rh, '+', '#3a3f58', () => { SET.vol = Math.min(100, SET.vol + 10); saveSet(); tone(660, 660, 0.08, 0.2, 'square'); }, 18); write(SET.vol + '%', sx0 + sw / 2, y0 + rh / 2, '#ffffff', 11);
     button(bx + 14, y0 + rh + gap, bw - 28, rh, 'SOUND: ' + (muted ? 'OFF' : 'ON'), muted ? '#8a2a3a' : '#2c9a50', () => { muted = !muted; }, small ? 12 : 14);
     button(bx + 14, y0 + 2 * (rh + gap), bw - 28, rh, 'VIBRATION: ' + (SET.vib ? 'ON' : 'OFF'), SET.vib ? '#2c9a50' : '#8a2a3a', () => { SET.vib = !SET.vib; saveSet(); buzz(60); }, small ? 12 : 14);
-    write(typeof navigator !== 'undefined' && navigator.vibrate ? 'Vibration works on most Android phones.' : 'This device has no vibration.', mid, y0 + 3 * (rh + gap) + 8, '#9aa4d8', small ? 9 : 10);
+    button(bx + 14, y0 + 3 * (rh + gap), bw - 28, rh, 'CHAT: ' + (SET.chat ? 'ON' : 'OFF'), SET.chat ? '#2c9a50' : '#8a2a3a', () => { SET.chat = !SET.chat; saveSet(); if (!SET.chat) CHAT.panel = false; }, small ? 12 : 14);
+    write(typeof navigator !== 'undefined' && navigator.vibrate ? 'Vibration works on most Android phones.' : 'This device has no vibration.', mid, y0 + 4 * (rh + gap) + 4, '#9aa4d8', small ? 9 : 10);
   } else if (SETUI.tab === 1) {
     button(bx + 14, y0, (bw - 36) / 2, small ? 28 : 32, 'KEYBOARD', SETUI.sub === 0 ? '#2c9a50' : '#3a3f58', () => { SETUI.sub = 0; SETUI.rebind = null; }, small ? 11 : 12); button(bx + 22 + (bw - 36) / 2, y0, (bw - 36) / 2, small ? 28 : 32, 'PHONE / TOUCH', SETUI.sub === 1 ? '#2c9a50' : '#3a3f58', () => { SETUI.sub = 1; SETUI.rebind = null; }, small ? 11 : 12);
     const y1 = y0 + (small ? 38 : 46);
@@ -3206,6 +3342,151 @@ TR_ROWS.push(
 ['NEW MAPS','新地图','नए मैप','MAPAS NUEVOS','NOUVELLES CARTES','خرائط جديدة','নতুন ম্যাপ','MAPAS NOVOS','НОВЫЕ КАРТЫ','نئے نقشے','PETA BARU','NEUE KARTEN']
 );
 
+// translations part 6: chat, names, more fighters
+TR_ROWS.push(
+['CHAT','聊天','चैट','CHAT','CHAT','دردشة','চ্যাট','CHAT','ЧАТ','چیٹ','CHAT','CHAT'],
+['CHAT (#)','聊天 (#)','चैट (#)','CHAT (#)','CHAT (#)','دردشة (#)','চ্যাট (#)','CHAT (#)','ЧАТ (#)','چیٹ (#)','CHAT (#)','CHAT (#)'],
+['ROOM CHAT','房间聊天','रूम चैट','CHAT DE SALA','CHAT DU SALON','دردشة الغرفة','রুম চ্যাট','CHAT DA SALA','ЧАТ КОМНАТЫ','کمرے کی چیٹ','CHAT RUANG','RAUM-CHAT'],
+['CLOSE','关闭','बंद करें','CERRAR','FERMER','إغلاق','বন্ধ করুন','FECHAR','ЗАКРЫТЬ','بند کریں','TUTUP','SCHLIESSEN'],
+['TAP TO TYPE...','点击输入…','लिखने के लिए टैप करें…','TOCA PARA ESCRIBIR…','TOUCHE POUR ÉCRIRE…','المس للكتابة…','লিখতে ট্যাপ করুন…','TOQUE PARA DIGITAR…','НАЖМИТЕ, ЧТОБЫ НАПИСАТЬ…','لکھنے کے لیے ٹیپ کریں…','KETUK UNTUK MENGETIK…','ZUM TIPPEN ANTIPPEN…'],
+['That message was blocked.','这条消息被拦截了。','वह संदेश रोक दिया गया।','Ese mensaje fue bloqueado.','Ce message a été bloqué.','تم حظر هذه الرسالة.','এই বার্তাটি আটকানো হয়েছে।','Essa mensagem foi bloqueada.','Это сообщение заблокировано.','وہ پیغام روک دیا گیا۔','Pesan itu diblokir.','Diese Nachricht wurde blockiert.'],
+['Slow down!','慢一点！','धीरे!','¡Más despacio!','Doucement !','على مهلك!','ধীরে!','Calma!','Помедленнее!','آہستہ!','Pelan-pelan!','Langsam!'],
+['Chat is off.','聊天已关闭。','चैट बंद है।','El chat está desactivado.','Le chat est désactivé.','الدردشة متوقفة.','চ্যাট বন্ধ আছে।','O chat está desligado.','Чат выключен.','چیٹ بند ہے۔','Chat mati.','Chat ist aus.'],
+['No friends to chat with yet.','还没有可聊天的好友。','अभी चैट के लिए कोई दोस्त नहीं।','Aún no hay amigos con quien chatear.','Pas encore d’amis à qui parler.','لا أصدقاء للدردشة بعد.','এখনও চ্যাট করার বন্ধু নেই।','Ainda sem amigos para conversar.','Пока не с кем общаться.','ابھی چیٹ کے لیے کوئی دوست نہیں۔','Belum ada teman untuk chat.','Noch keine Freunde zum Chatten.'],
+['Pick a friend to chat with','选一位好友聊天','चैट के लिए दोस्त चुनें','Elige un amigo para chatear','Choisis un ami pour discuter','اختر صديقًا للدردشة','চ্যাটের জন্য বন্ধু বাছুন','Escolha um amigo para conversar','Выберите друга для чата','چیٹ کے لیے دوست چنیں','Pilih teman untuk chat','Wähle einen Freund zum Chatten'],
+['Say hi! Messages are filtered.','打个招呼吧！消息会被过滤。','नमस्ते कहें! संदेश फ़िल्टर होते हैं।','¡Saluda! Los mensajes se filtran.','Dis bonjour ! Les messages sont filtrés.','قل مرحبًا! الرسائل مفلترة.','হাই বলুন! বার্তা ফিল্টার করা হয়।','Diga oi! As mensagens são filtradas.','Поздоровайтесь! Сообщения фильтруются.','ہیلو کہیں! پیغامات فلٹر ہوتے ہیں۔','Sapa dulu! Pesan disaring.','Sag hallo! Nachrichten werden gefiltert.'],
+['MUTED ','已屏蔽 ','म्यूट किया: ','SILENCIADO: ','MIS EN SOURDINE : ','تم كتم ','মিউট: ','SILENCIADO: ','ЗАГЛУШЕН: ','خاموش: ','DIBISUKAN: ','STUMM: '],
+['(# new)','(# 条新消息)','(# नए)','(# nuevos)','(# nouveaux)','(# جديدة)','(# নতুন)','(# novas)','(# новых)','(# نئے)','(# baru)','(# neu)'],
+['Could not send. Check your internet.','发送失败，请检查网络。','भेज नहीं पाए। इंटरनेट जाँचें।','No se pudo enviar. Revisa tu internet.','Envoi impossible. Vérifie ta connexion.','تعذّر الإرسال. تحقق من الإنترنت.','পাঠানো যায়নি। ইন্টারনেট দেখুন।','Não foi possível enviar. Verifique a internet.','Не отправлено. Проверьте интернет.','بھیج نہیں سکے۔ انٹرنیٹ دیکھیں۔','Gagal mengirim. Cek internet.','Senden fehlgeschlagen. Prüf dein Internet.'],
+['Please pick a different name','请换一个名字','कृपया दूसरा नाम चुनें','Elige otro nombre, por favor','Choisis un autre nom, s’il te plaît','من فضلك اختر اسمًا آخر','অনুগ্রহ করে অন্য নাম বাছুন','Escolha outro nome, por favor','Выберите другое имя','براہ کرم دوسرا نام چنیں','Pilih nama lain','Bitte wähle einen anderen Namen'],
+['MORE FIGHTERS >','更多战士 >','और लड़ाके >','MÁS LUCHADORES >','PLUS DE COMBATTANTS >','المزيد من المقاتلين >','আরও যোদ্ধা >','MAIS LUTADORES >','ЕЩЁ БОЙЦЫ >','مزید جنگجو >','PETARUNG LAIN >','MEHR KÄMPFER >'],
+['< FIRST 16','< 前16位','< पहले 16','< LOS 16 PRIMEROS','< LES 16 PREMIERS','< أول 16','< প্রথম ১৬','< OS 16 PRIMEIROS','< ПЕРВЫЕ 16','< پہلے 16','< 16 PERTAMA','< ERSTE 16'],
+['SPACE','空格','स्पेस','ESPACIO','ESPACE','مسافة','স্পেস','ESPAÇO','ПРОБЕЛ','اسپیس','SPASI','LEERTASTE']
+);
+
+// ================================================================ CHAT: room chat (friends rooms + parties, also inside a match) and friend-to-friend messages from the menus.
+// Everything is filtered when it is sent AND again when it arrives; a flagged message is dropped, never shown. Nothing is stored on a server.
+const CHAT = { log: [], dm: {}, unread: {}, muted: new Set(), cd: 0, panel: false, dmWith: null, note: '', noteT: -99, rows: [] };
+const chatIsOff = () => !SET.chat || (typeof CGB !== 'undefined' && CGB && typeof cgbSetting === 'function' && cgbSetting('disableChat'));
+const roomChatOn = () => !chatIsOff() && !!BN.role && (BN.kind === 'room' || BN.kind === 'party') && !BN.autoStart && !G.ranked && !G.tut;
+const dmOn = () => !chatIsOff() && !(typeof CGB !== 'undefined' && CGB) && !!Acct.user && !!Acct.profile;
+const chatNote = m => { CHAT.note = m; CHAT.noteT = T; };
+const chatPush = (list, e) => { list.push(e); if (list.length > 60) list.shift(); };
+function chatSubmit(text, scope, friend) {
+  const c = chatClean(text); if (c.empty) return;
+  if (scope === 'room' ? !roomChatOn() : !dmOn()) { chatNote('Chat is off.'); return; }
+  if (T < CHAT.cd) { chatNote('Slow down!'); return; }
+  if (c.flagged) { chatNote('That message was blocked.'); return; }
+  CHAT.cd = T + 1.2;
+  if (scope === 'room') {
+    chatPush(CHAT.log, { n: BN.name, x: c.text, mine: true, t: T });
+    if (BN.role === 'host') bnEach('safe', { t: 'chat', n: BN.name, x: c.text }); else if (BN.hostId) bnSend(BN.hostId, 'safe', { t: 'chat', x: c.text });
+  } else if (friend) { chatPush(CHAT.dm[friend] = CHAT.dm[friend] || [], { n: Acct.profile.username, x: c.text, mine: true, t: T }); Inbox.dm(friend, c.text); }
+}
+function chatCompose(scope, friend) { if (ASK.open) return; askText(scope === 'room' ? 'CHAT' : 'CHAT: ' + safeName(friend), '', 60, 'chat', t => chatSubmit(t, scope, friend)); }
+// the host passes room messages on to everybody else
+function chatHostGot(from, m) {
+  if (!roomChatOn() || typeof m.x !== 'string') return; const e = BN.roster.find(q => q.id === from); if (!e) return;
+  const now = Date.now(); if (e.chatAt && now - e.chatAt < 900) return; e.chatAt = now;
+  const c = chatClean(m.x); if (c.empty || c.flagged) return; const name = cleanName(e.name);
+  for (const q of BN.roster) if (q.id !== BN.me && q.id !== from) bnSend(q.id, 'safe', { t: 'chat', n: name, x: c.text });
+  if (!CHAT.muted.has(name)) chatArrive(name, c.text);
+}
+function chatClientGot(m) {
+  if (!roomChatOn() || typeof m.x !== 'string') return; const c = chatClean(m.x); if (c.empty || c.flagged) return; const name = cleanName(m.n);
+  if (!CHAT.muted.has(name)) chatArrive(name, c.text);
+}
+function chatArrive(name, text) { chatPush(CHAT.log, { n: name, x: text, mine: false, t: T }); tone(900, 1300, 0.05, 0.07, 'square'); }
+// messages between friends (outside matches too): sent through the same free public notice boards the invites use
+Inbox.dm = async function (friend, text) {
+  if (!Acct.profile || !/^[A-Za-z0-9_]{1,16}$/.test(friend) || typeof text !== 'string') return false; let any = false;
+  for (const url of BROKERS) { try { const rt = new BrokerRT([url]); await rt.join('brawl-inbox-' + friend.toLowerCase(), bnId()); rt.track({ from: 1 }); rt.broadcast('dm', { from: Acct.profile.username, text }); any = true; setTimeout(() => { try { rt.close(); } catch (e) { } }, 1500); } catch (e) { } }
+  if (!any) chatNote('Could not send. Check your internet.'); return any;
+};
+Inbox.gotDm = function (p) {
+  if (!dmOn() || !p || typeof p.from !== 'string' || typeof p.text !== 'string') return; const from = p.from.slice(0, 16); if (!/^[A-Za-z0-9_]{1,16}$/.test(from)) return;
+  if (!Acct.accepted().some(x => x.username.toLowerCase() === from.toLowerCase())) return; if (CHAT.muted.has(from.toUpperCase())) return;
+  const c = chatClean(p.text); if (c.empty || c.flagged) return;
+  chatPush(CHAT.dm[from] = CHAT.dm[from] || [], { n: from, x: c.text, mine: false, t: T }); if (!(CHAT.panel && CHAT.dmWith === from)) CHAT.unread[from] = (CHAT.unread[from] || 0) + 1; tone(900, 1300, 0.05, 0.07, 'square');
+};
+function chatReport(name, text) { CHAT.muted.add(String(name).toUpperCase()); chatNote('MUTED ' + safeName(String(name).toUpperCase())); try { if (Acct.profile) Acct.api('/rest/v1/rpc/report_bug', { method: 'POST', body: { p_msg: 'CHAT REPORT: ' + name + ' - ' + String(text).slice(0, 80) + ' - room ' + (BN.code || '-') + ' - by ' + Acct.profile.username, p_info: 'chat report' } }).catch(() => { }); } catch (e) { } }
+const chatUnreadTotal = () => Object.values(CHAT.unread).reduce((a, b) => a + b, 0);
+function chatOpen(scope, friend) { CHAT.panel = true; CHAT.dmWith = scope === 'dm' ? friend || null : null; CHAT.scope = scope; if (friend) CHAT.unread[friend] = 0; hits = []; }
+function chatClose() { CHAT.panel = false; hits = []; }
+// ---- drawing
+function chatWrap(str, maxW, size) { sx.font = 'bold ' + size + 'px ' + UIFONT; const words = String(str).split(' '), out = []; let cur = ''; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (sx.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out.slice(0, 3); }
+function chatButton(x, y, w, h, scope) {
+  const n = scope === 'dm' ? chatUnreadTotal() : 0; button(x, y, w, h, 'CHAT' + (n ? ' (' + n + ')' : ''), n ? '#c8802a' : '#3a5a9a', () => { if (CHAT.panel) chatClose(); else chatOpen(scope, null); }, 10);
+}
+function chatHud() {      // top right, next to the pause button, while a friends match is on
+  if (!roomChatOn() || G.paused) return; chatButton(innerWidth - 124, 8, 44, 28, 'room');
+  let i = 0; const live = CHAT.log.filter(m => T - m.t < 12).slice(-5), y0 = innerHeight * 0.5 - live.length * 8;
+  for (const m of live) { sx.globalAlpha = Math.min(1, (12 - (T - m.t)) / 3); write(m.n + ': ' + m.x, 10, y0 + i * 16, m.mine ? '#ffe04a' : '#ffffff', 11, 'left'); i++; } sx.globalAlpha = 1;
+}
+function chatOverlay() {
+  if (!CHAT.panel) return; const room = CHAT.scope === 'room';
+  if (room ? !roomChatOn() : !dmOn()) { CHAT.panel = false; return; }
+  const W = innerWidth, H = innerHeight, small = H < 430 || W < 620, pw = Math.min(360, W - 16), ph = Math.min(small ? 230 : 280, H - 16), px0 = W - pw - 8, py0 = H - ph - 8; hits = [];
+  sx.fillStyle = 'rgba(4,6,16,0.55)'; sx.fillRect(0, 0, W, H); box(px0, py0, pw, ph, '#1a2038');
+  const list = room ? CHAT.log : (CHAT.dmWith ? (CHAT.dm[CHAT.dmWith] = CHAT.dm[CHAT.dmWith] || []) : null);
+  write(room ? 'ROOM CHAT' : CHAT.dmWith ? 'CHAT: ' + safeName(CHAT.dmWith.toUpperCase()) : 'CHAT', px0 + 10, py0 + 14, '#ffe04a', 13, 'left');
+  button(px0 + pw - 70, py0 + 4, 62, 22, 'CLOSE', '#8a2a3a', () => chatClose(), 10);
+  if (!room && CHAT.dmWith) button(px0 + pw - 134, py0 + 4, 58, 22, '< BACK', '#3a3f58', () => { CHAT.dmWith = null; hits = []; }, 10);
+  const top = py0 + 32, bot = py0 + ph - 40, lh = 15;
+  if (!room && !CHAT.dmWith) {
+    const fr = Acct.accepted(); if (!fr.length) write('No friends to chat with yet.', px0 + pw / 2, py0 + ph / 2, '#9aa4d8', 11);
+    else { write('Pick a friend to chat with', px0 + pw / 2, top + 6, '#c9d0ff', 11); fr.slice(0, Math.max(1, Math.floor((bot - top - 18) / 28))).forEach((f, i) => { const u = CHAT.unread[f.username] || 0; button(px0 + 12, top + 20 + i * 28, pw - 24, 24, safeName(f.username) + (u ? '   (' + u + ' new)' : ''), u ? '#c8802a' : '#3a4468', () => { CHAT.dmWith = f.username; CHAT.unread[f.username] = 0; hits = []; }, 11); }); }
+  } else {
+    const rows = []; for (const m of (list || []).slice(-14)) { const lines = chatWrap(m.n + ': ' + m.x, pw - 52, 11); lines.forEach((ln, k) => rows.push({ m, ln, first: k === 0 })); }
+    const fit = Math.max(1, Math.floor((bot - top) / lh)), show = rows.slice(-fit); show.forEach((r, i) => { const y = top + 8 + i * lh; write(r.ln, px0 + 10, y, r.m.mine ? '#ffe04a' : '#ffffff', 11, 'left'); if (r.first && !r.m.mine) button(px0 + pw - 34, y - 8, 24, 15, '!', '#8a2a3a', () => chatReport(r.m.n, r.m.x), 9); });
+    if (!list || !list.length) write('Say hi! Messages are filtered.', px0 + pw / 2, top + 20, '#9aa4d8', 11);
+  }
+  if (T - CHAT.noteT < 3 && CHAT.note) write(CHAT.note, px0 + pw / 2, bot + 6, CHAT.note.startsWith('MUTED') ? '#8fd45a' : '#ff9a8a', 11);
+  if (room || CHAT.dmWith) button(px0 + 10, py0 + ph - 32, pw - 20, 26, 'TAP TO TYPE...', '#3a4468', () => chatCompose(room ? 'room' : 'dm', CHAT.dmWith), 11);
+}
+function chatMenuUi() {      // the CHAT buttons of the menus
+  if (G.scene === 'title' && dmOn()) chatButton(10, 82, Math.min(190, innerWidth * 0.22), 26, 'dm');
+  else if (G.scene === 'lobby' && roomChatOn()) chatButton(10, 8, 72, 26, 'room');
+  chatOverlay();
+}
+
+// ================================================================ 60 MORE GIFT ITEMS: six new kinds x 9 elements, plus six silly one-offs
+const NEWARCH = new Set(['wave', 'ring', 'rush', 'vortex', 'ward', 'mines', 'oneoff']);
+const _iconFor0 = iconFor;
+iconFor = function (arch, E) {
+  if (!NEWARCH.has(arch)) return _iconFor0(arch, E);
+  return makeProp(26, 26, c => {
+    blob(c, 13, 13, 11, 11, E.col); blob(c, 13, 13, 9, 9, E.col2); blob(c, 11, 10, 3, 2.5, '#ffffff'); const k = '#161a33';
+    if (arch === 'wave') { for (const y of [7, 12, 17]) { px(c, 6, y, 3, 3, k); px(c, 10, y, 3, 3, k); px(c, 14, y, 3, 3, k); px(c, 18, y, 3, 3, k); } }
+    else if (arch === 'ring') { for (let a = 0; a < TAU; a += TAU / 8) { px(c, Math.round(12 + Math.cos(a) * 8), Math.round(12 + Math.sin(a) * 8), 3, 3, k); } px(c, 12, 12, 2, 2, k); }
+    else if (arch === 'rush') { px(c, 5, 11, 15, 3, k); px(c, 17, 7, 3, 3, k); px(c, 17, 15, 3, 3, k); px(c, 20, 11, 2, 3, k); px(c, 4, 7, 6, 2, k); px(c, 4, 16, 6, 2, k); }
+    else if (arch === 'vortex') { for (let i = 0; i < 10; i++) { const a = i * 0.7, r = 2 + i * 0.8; px(c, Math.round(12 + Math.cos(a) * r), Math.round(12 + Math.sin(a) * r), 2, 2, k); } }
+    else if (arch === 'ward') { for (let a = 0; a < TAU; a += 0.45) px(c, Math.round(12 + Math.cos(a) * 8), Math.round(12 + Math.sin(a) * 8), 2, 2, k); px(c, 11, 9, 3, 7, k); px(c, 9, 11, 7, 3, k); }
+    else if (arch === 'mines') { for (const [x, y] of [[8, 14], [16, 14], [12, 7]]) { blob(c, x, y, 3, 3, k); px(c, x - 1, y - 5, 2, 2, k); } }
+    else { px(c, 6, 11, 14, 4, k); px(c, 10, 6, 6, 14, k); }
+  }, OUT);
+};
+const OKFOES = (f, r) => foesIn(f, r);
+for (const E of ELEMS) {
+  const e = E.id, adj = E.adj;
+  regItem('g:wave:' + e, adj + ' WAVE', 'a wall of ' + e + ' shots', 'wave', E, f => { for (let i = -2; i <= 2; i++) { const a = f.aim + i * 0.22; projOf(f, E, { a, dmg: 4, sp: 150, life: 1.3, r: 5, kb: 1.2 }); } ring(f.x, f.y, E.col, 40, 0.3); tone(300, 600, 0.3, 0.18, 'triangle'); });
+  regItem('g:ring:' + e, adj + ' RING', 'shots fly out in a circle', 'ring', E, f => { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + f.aim; projOf(f, E, { a, dmg: 4.5, sp: 210, life: 0.65, r: 4 }); } ring(f.x, f.y, E.col2, 34, 0.3); tone(800, 300, 0.25, 0.18, 'square'); });
+  regItem('g:rush:' + e, adj + ' RUSH', 'dash forward through everyone', 'rush', E, f => { dashAlong(f, 120, o => hitFoe(f, o, 6, 1.9, E, f.aim)); tone(1000, 300, 0.2, 0.2, 'sawtooth'); });
+  regItem('g:vortex:' + e, adj + ' VORTEX', 'pulls enemies in and hurts them', 'vortex', E, f => { ring(f.x, f.y, E.col, 120, 0.6); ring(f.x, f.y, E.col2, 70, 0.45); for (const o of OKFOES(f, 130)) { const a = Math.atan2(f.y - o.y, f.x - o.x); o.vx += Math.cos(a) * 260; o.vy += Math.sin(a) * 260; hurt(o, f, 3 * (f.pow || 1), 0.4, a, false, 'sword'); applyEff(o, f, { elem: e, pow: 1 }); } tone(200, 700, 0.4, 0.2, 'sine'); });
+  regItem('g:ward:' + e, adj + ' WARD', 'safe for 2 seconds, then a burst', 'ward', E, f => { f.inv = Math.max(f.inv || 0, 2); ring(f.x, f.y, E.col, 40, 0.5); stage.later.push({ t: 2, fn() { if (f.ko > 0 || f.fall) return; ring(f.x, f.y, E.col, 96, 0.5); for (const o of OKFOES(f, 90)) hitFoe(f, o, 6, 2.1, E); burst(f.x, f.y - 8, E.col, 12, 140, 10); tone(300, 100, 0.3, 0.2, 'sawtooth'); } }); tone(500, 900, 0.3, 0.16, 'sine'); });
+  regItem('g:mines:' + e, adj + ' MINES', 'drops three hidden mines', 'mines', E, f => { for (let i = 0; i < 3; i++) { const a = f.aim + Math.PI + (i - 1) * 0.8; stage.things.push({ type: 'trap', x: f.x + Math.cos(a) * 24, y: f.y + Math.sin(a) * 24, t: 0, life: 25, owner: f, col: E.col, col2: E.col2, elem: e, rad: 28, dmg: 7, kb: 2.2 }); } tone(300, 500, 0.2, 0.16, 'triangle'); });
+}
+// six silly one-offs (the colour is just for the icon)
+const ONE = [
+  ['megaphone', 'MEGAPHONE', 'blows everyone near you away', ELEMS[4], f => { ring(f.x, f.y, '#ffffff', 130, 0.5); for (const o of OKFOES(f, 140)) hitFoe(f, o, 2, 3.4, ELEMS[4]); tone(150, 80, 0.5, 0.25, 'sawtooth'); popText(f.x, f.y - 36, 'HEY!!', '#ffffff', true); }],
+  ['cookie', 'COOKIE', 'heals you a little: -15%', ELEMS[8], f => { f.pct = Math.max(0, f.pct - 15); ring(f.x, f.y, '#ffd8a0', 30, 0.4); popText(f.x, f.y - 36, 'YUM!', '#ffd8a0', true); tone(600, 1000, 0.25, 0.16, 'sine'); }],
+  ['anvil', 'ANVIL', 'drops on the nearest enemy', ELEMS[7], f => { const t = foesIn(f, 400).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (!t) { popText(f.x, f.y - 36, 'NOBODY!', '#ffffff', true); return; } const x = t.x, y = t.y; ring(x, y, '#c8c8d8', 30, 0.8); stage.later.push({ t: 0.8, fn() { boom(x, y, f, 30, 11, 2.2); } }); tone(200, 80, 0.8, 0.2, 'sine'); }],
+  ['spring', 'SPRING SHOES', 'bounce far forward', ELEMS[1], f => { f.vx = Math.cos(f.aim) * 420; f.vy = Math.sin(f.aim) * 420; f.inv = Math.max(f.inv || 0, 0.6); ring(f.x, f.y, '#8ae8ff', 34, 0.4); popText(f.x, f.y - 36, 'BOING!', '#8ae8ff', true); tone(300, 1000, 0.25, 0.2, 'square'); }],
+  ['snowball', 'SNOWBALLS', 'three icy snowballs in a row', ELEMS[1], f => { for (let i = 0; i < 3; i++) stage.later.push({ t: i * 0.12, fn() { if (f.ko > 0 || f.fall) return; projOf(f, ELEMS[1], { a: f.aim + (i - 1) * 0.08, dmg: 4, sp: 260, r: 5 }); tone(700, 500, 0.12, 0.14, 'triangle'); } }); }],
+  ['slime', 'SLIME PUDDLE', 'a sticky puddle slows whoever steps in it', ELEMS[3], f => { stage.things.push({ type: 'trap', x: f.x, y: f.y, t: 0, life: 20, owner: f, col: ELEMS[3].col, col2: ELEMS[3].col2, elem: 'poison', rad: 46, dmg: 4, kb: 1.2 }); ring(f.x, f.y, ELEMS[3].col, 46, 0.5); tone(200, 120, 0.3, 0.2, 'sine'); }],
+];
+for (const [k, name, tip, E, fn] of ONE) regItem('g:one:' + k, name, tip, 'oneoff', E, fn);
+
 // ---------------------------------------------------------------- input
 const keys = {}, joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 }, mouse = { x: -1, y: -1, used: -99, down: false };
 let touch = false, hits = [], edge = { atk: false, spear: false, roll: false, hook: false, item: false, taunt: false, special: false };
@@ -3229,6 +3510,7 @@ addEventListener('keydown', e => {
   if (!e.repeat) {
     if (G.scene === 'play') {
       if (replay) { skipReplay(); return; }
+      if (c === 'Enter' && roomChatOn() && !G.paused && !CTL.open) { chatCompose('room'); return; }
       if (CTL.open) { if (c === 'Escape' || c === 'KeyP' || c === 'Enter') { CTL.open = false; hits = []; } return; }
       if (c === 'KeyV' && BN.role) { if (voiceAllowed()) voiceToggleMute(); return; }
       if (c === 'KeyV' && !G.paused && !BN.role && rec.length > 20) { G.zoomT = 0; startReplay(4.5); return; }
@@ -3240,7 +3522,7 @@ addEventListener('keydown', e => {
     else if (G.scene === 'online' || G.scene === 'lobby' || G.scene === 'friends' || G.scene === 'signin') { if (c === 'Escape') { if (G.scene === 'lobby') bnLeave(); if (G.scene === 'queue') { rqCancel(); bnLeave(true); } G.scene = G.scene === 'friends' && BN.joined ? 'lobby' : 'title'; hits = []; } }
     else if (G.scene === 'chars') { if (c === 'ArrowLeft') { G.chr = (G.chr + CHARS.length - 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowRight') { G.chr = (G.chr + 1) % CHARS.length; G.main = CHARS[G.chr].main; G.alt = CHARS[G.chr].alt; savePick(); } if (c === 'ArrowUp' || c === 'ArrowDown') { G.main = MAINS[(MAINS.indexOf(G.main) + (c === 'ArrowDown' ? 1 : 3)) % 4]; savePick(); } if (c === 'KeyF') { G.alt = ALTS[(ALTS.indexOf(G.alt) + 1) % 2]; savePick(); } if (c === 'Enter' || c === 'Space') { G.scene = 'select'; hits = []; } if (c === 'Escape') { G.scene = 'title'; hits = []; } }
     else if (G.scene === 'select') {
-      if (c === 'ArrowLeft') G.page = 0; if (c === 'ArrowRight') G.page = 1;
+      if (c === 'ArrowLeft') G.page = Math.max(0, G.page - 1); if (c === 'ArrowRight') G.page = Math.min(Math.ceil(STAGES.length / 10) - 1, G.page + 1);
       const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].indexOf(c); if (n >= 0) startStage(G.page * 10 + n);
     }
   }
@@ -3341,10 +3623,10 @@ function selectScreen() {
     write((idx_ + 1) + '. ' + STAGES[idx_].name, x + w / 2, y + h - 12, '#ffffff', w < 120 ? 8 : w < 160 ? 9 : 11);
     hits.push({ x, y, w, h, fn: () => startOffline(idx_) });
   }
-  button(innerWidth / 2 - 150, innerHeight - 50, 60, 36, '<', G.page ? '#c8802a' : '#3a3f58', () => { G.page = 0; hits = []; }, 18);
-  write('PAGE ' + (G.page + 1) + ' / 2', innerWidth / 2, innerHeight - 32, '#ffffff', 13);
-  button(innerWidth / 2 + 90, innerHeight - 50, 60, 36, '>', G.page === 0 ? '#c8802a' : '#3a3f58', () => { G.page = 1; hits = []; }, 18);
-  button(innerWidth - 112, innerHeight - 50, 100, 36, 'RANDOM', '#2c4a38', () => startOffline(Math.random() * 20 | 0), 12);
+  const pages_ = Math.ceil(STAGES.length / 10); button(innerWidth / 2 - 150, innerHeight - 50, 60, 36, '<', G.page ? '#c8802a' : '#3a3f58', () => { G.page = Math.max(0, G.page - 1); hits = []; }, 18);
+  write('PAGE ' + (G.page + 1) + ' / ' + pages_, innerWidth / 2, innerHeight - 32, '#ffffff', 13);
+  button(innerWidth / 2 + 90, innerHeight - 50, 60, 36, '>', G.page < pages_ - 1 ? '#c8802a' : '#3a3f58', () => { G.page = Math.min(pages_ - 1, G.page + 1); hits = []; }, 18);
+  button(innerWidth - 112, innerHeight - 50, 100, 36, 'RANDOM', '#2c4a38', () => startOffline(Math.random() * STAGES.length | 0), 12);
 }
 function hud() {
   hits = [];
@@ -3368,7 +3650,7 @@ function hud() {
   if (!touch) cards.forEach((f, i) => { const x = 12 + i * (cardW + 8); box(x, 10, cardW, 36, G.teams && f.team != null ? (f.team ? '#24407a' : '#7a2430') : i === 0 ? '#2a3a6a' : '#3a1a2a'); write(f.name, x + 6, 21, '#ffffff', 10, 'left'); write(Math.round(f.pct) + '%', x + 6, 37, f.pct > 100 ? '#ff6a5a' : '#ffe04a', 15, 'left'); if (G.hl) { for (let h = 0; h < G.hl; h++) drawHeart(x + cardW - 12 - h * 13, 37, 4.5, h < (f.hearts === undefined ? G.hl : f.hearts)); } else write('KO ' + f.kos, x + cardW - 6, 37, '#9be15d', 10, 'right'); if (f.out) { sx.fillStyle = 'rgba(0,0,0,0.5)'; sx.fillRect(x, 10, cardW, 36); write('OUT', x + cardW / 2, 28, '#ff5a6a', 14); } });
   else write('YOU ' + Math.round(me_.pct) + '%   ' + (G.hl ? '\u2665'.repeat(Math.max(0, me_.hearts === undefined ? G.hl : me_.hearts)) : 'KOs ' + me_.kos + '/' + G.target) + '   FALLS ' + me_.falls, 12, 18, '#ffffff', 12, 'left');
   if (BN.role && voiceAllowed()) button(innerWidth - 78, 8, 32, 28, Voice.on ? (Voice.muted ? 'x' : 'MIC') : 'MIC', Voice.on ? (Voice.muted ? '#8a2a3a' : '#2c9a50') : '#3a3f58', () => voiceToggleMute(), 9);
-  button(innerWidth - 40, 8, 32, 28, '||', '#232a48', () => { G.paused = true; hits = []; keysClear(); }, 13);
+  chatHud(); button(innerWidth - 40, 8, 32, 28, '||', '#232a48', () => { G.paused = true; hits = []; keysClear(); }, 13);
   if (!touch || stage.t < 4) write(stage.def.name + (G.hl ? '   last one standing wins' : '   first to ' + G.target), innerWidth / 2, touch ? 34 : 14, '#ffffffcc', 11);
   if (touch && !G.paused) {
     const p = pad(), circle = (b, fill, label, size) => { sx.lineWidth = 3; sx.strokeStyle = 'rgba(255,255,255,0.6)'; sx.fillStyle = fill; sx.beginPath(); sx.arc(b.x, b.y, b.r, 0, TAU); sx.fill(); sx.stroke(); write(label, b.x, b.y, '#ffffff', size || 13); };
@@ -3432,9 +3714,9 @@ function render() {
     const [a, b, vw, vh] = camStep(camFresh); camFresh = false;
     sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); popPass(a, b, vw, vh);
     const dw = screenCv.width, dh = screenCv.height, vg = sx.createRadialGradient(dw / 2, dh / 2, dh * 0.5, dw / 2, dh / 2, Math.hypot(dw, dh) * 0.55); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.32)'); sx.fillStyle = vg; sx.fillRect(0, 0, dw, dh);
-    sx.save(); sx.scale(DPR, DPR); if (!(window.PROMO && window.PROMO.clean)) { hud(); } else { hits = []; } drawPodium(); drawFeed(); playersDraw(); controlsDraw(); askDraw(); confirmDraw(); sx.restore();
+    sx.save(); sx.scale(DPR, DPR); if (!(window.PROMO && window.PROMO.clean)) { hud(); } else { hits = []; } drawPodium(); drawFeed(); playersDraw(); controlsDraw(); chatOverlay(); askDraw(); confirmDraw(); sx.restore();
   }
-  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); askDraw(); confirmDraw(); sx.restore(); }
+  else { camFresh = true; sx.save(); sx.scale(DPR, DPR); hits = []; menuBuildTick(); if (G.scene !== 'title' && G.demo) { G.demo = false; fighters.length = 0; } if (G.scene === 'title') titleScreen(); else if (G.scene === 'chars') charScreen(); else if (G.scene === 'online') onlineScreen(); else if (G.scene === 'friends') friendsScreen(); else if (G.scene === 'queue') queueScreen(); else if (G.scene === 'signin') signinScreen(); else if (G.scene === 'settings') settingsScreen(); else if (G.scene === 'lang') langScreen(); else if (G.scene === 'lobby') lobbyScreen(); else selectScreen(); if (CGB) cgbOverlay(); inviteBanner(); playersDraw(); chatMenuUi(); askDraw(); confirmDraw(); sx.restore(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -3455,7 +3737,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.BR = {
-  tr, setLang, LANGS, TR_ROWS, SET, openSettings, closeSettings, canonKey, keyRebuild, ACTIONS, SETUI, pad, startOffline, setOffMode, OFF_MODES, cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
+  CHAT, chatClean, chatSubmit, chatOverlay, chatOpen, roomChatOn, dmOn, nameBad, safeName, ChatFilter, chatHostGot, chatClientGot, tr, setLang, LANGS, TR_ROWS, SET, openSettings, closeSettings, canonKey, keyRebuild, ACTIONS, SETUI, pad, startOffline, setOffMode, OFF_MODES, cgbSync, cgbAd, CGBS, CGB, burst, spark, statsRecord: (w) => statsRecord(w), CTL, matchClock, matchLeft, MATCH_SECS, leaveInMatch, feedAdd, startDemo, DEMO, rqPlan, partyQueue, setDiff, DIFFS, addBots, rankedTick, rankPull, openPlayers, PL, sendReport, voiceApplyMutes, confirmClose, CONF, rqStart, rqBots, voiceToggle: voiceToggleMute, RankState, rankMatch, rankOf, unlocked, RQ, WDEFS, MOVES, ELEMS, RANKS, applyEff, ask: askText, askClose: () => { ASK.open = null; hits = []; }, SI, useSpecial, SPECIALS, bnVote, bnPickMap, bnRoll, Voice, voiceLabel, Acct, Inbox, startTutorial, TUT_STEPS, BN, bnCreate, bnJoin, bnOpened, bnHostInit, bnHostGot, bnOnMsg, clientApply, netSnapBuild, bnLeave, netHostTick, bnStart, bnPick, clientStart, CHARS, MAINS, ALTS, applyChar, arrows, fx, rec, fireArrow, startReplay, skipReplay, inReplay: () => !!replay, heroSetFor, cam, charSets,
   STAGES, stage, fighters, G, view, edge, keys, mouse, parts, update, draw: render, buildStage, startStage, newFighter, hurt, fireHook, hookTargets, inside, startFall, knockOut, startAtk, ITEMS, ITEM_KEYS, EVENTS, spawnItem, useItem, startEvent, shrinkStage, boom, startTaunt, stepThings, slip, blowBarrel,
   step(dt, n) { for (let i = 0; i < (n || 1); i++) update(dt); render(); }, tapAt, buttons: () => hits, setTouch: v => { touch = v; }, hitStopNow: () => hitStop,
 };
