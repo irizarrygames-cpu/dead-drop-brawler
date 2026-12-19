@@ -2355,14 +2355,15 @@ function lobbyScreen() {
 // ================================================================ the main menu plays a real battle in the background
 const DEMO = { t: 0, camx: 0, camy: 0, camz: 1.1, next: 0 };
 function startDemo() {
+  const DEMO_N = isCoarse() ? 4 : 6;
   const arenas = [0, 1, 3, 5, 6, 9, 12, 14, 16, 17, 18]; const stg = arenas[Math.random() * arenas.length | 0];
   const keep = { zombies: G.zombies, hearts: G.hearts, teamMode: G.teamMode, ranked: G.ranked, botMatch: G.botMatch }; G.zombies = 0; G.hearts = 0; G.target = 9999; G.teamMode = { assign: i => i % 2 }; G.ranked = 0; G.tutStarting = false;
   startStage(stg); G.teamMode = keep.teamMode; G.zombies = keep.zombies; G.hearts = keep.hearts; G.ranked = keep.ranked; G.botMatch = keep.botMatch;
   // six fighters from all over the roster, three against three
-  const picks = []; while (picks.length < 6) { const ci = ((Math.random() * 8 | 0) * 16) + (Math.random() * 16 | 0); if (!picks.includes(ci)) picks.push(ci); }
+  const picks = []; while (picks.length < DEMO_N) { const ci = ((Math.random() * 8 | 0) * 16) + (Math.random() * 16 | 0); if (!picks.includes(ci)) picks.push(ci); }
   fighters.length = 1; fighters[0].bot = true; fighters[0].name = ''; fighters[0].team = 0; applyChar(fighters[0], picks[0], 'sword', 'spear'); fighters[0].hearts = undefined;
-  for (let i = 1; i < 6; i++) { const f = newFighter('player', i, 0); f.bot = true; applyChar(f, picks[i], 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.team = i % 2; f.name = ''; fighters.push(f); }
-  fighters.forEach((f, i) => { f.team = i % 2; f.spd = (f.spd || 1) * 1.12; }); { const cx = stage.spawns.reduce((a, q) => a + q[0], 0) / stage.spawns.length, cy = stage.spawns.reduce((a, q) => a + q[1], 0) / stage.spawns.length; fighters.forEach((f, i) => { const an = i / 6 * TAU, x = cx + Math.cos(an) * 70, y = cy + Math.sin(an) * 44; if (inside(x, y)) { f.x = x; f.y = y; } }); }
+  for (let i = 1; i < DEMO_N; i++) { const f = newFighter('player', i, 0); f.bot = true; applyChar(f, picks[i], 'sword', Math.random() < 0.5 ? 'spear' : 'bow'); f.team = i % 2; f.name = ''; fighters.push(f); }
+  fighters.forEach((f, i) => { f.team = i % 2; f.spd = (f.spd || 1) * 1.12; }); { const cx = stage.spawns.reduce((a, q) => a + q[0], 0) / stage.spawns.length, cy = stage.spawns.reduce((a, q) => a + q[1], 0) / stage.spawns.length; fighters.forEach((f, i) => { const an = i / DEMO_N * TAU, x = cx + Math.cos(an) * 70, y = cy + Math.sin(an) * 44; if (inside(x, y)) { f.x = x; f.y = y; } }); }
   G.teams = 2; G.hl = 0; G.over = null; G.itemT = 1.5; G.evT = 7; G.slow = 0; G.demo = true; G.scene = 'title'; DEMO.t = 0; DEMO.next = 55 + Math.random() * 25; DEMO.camx = SW / 2; DEMO.camy = SH / 2; DEMO.camz = 1.0; hits = [];
 }
 function demoCam() {
@@ -2376,7 +2377,7 @@ function demoCam() {
 function drawDemoBackdrop() {
   const W = innerWidth, H = innerHeight; if (!G.demo || !fighters.length) { menuBack(); return; }
   DEMO.t += 0.016; if (DEMO.t > DEMO.next) startDemo();
-  drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); popPass(a, b, vw, vh); sx.restore();
+  drawGame(); sx.imageSmoothingEnabled = false; const [a, b, vw, vh] = demoCam(); sx.save(); sx.setTransform(1, 0, 0, 1, 0, 0); sx.drawImage(buf, a, b, vw, vh, 0, 0, screenCv.width, screenCv.height); if (!isCoarse()) popPass(a, b, vw, vh); sx.restore();
   const g1 = sx.createLinearGradient(0, 0, 0, H); g1.addColorStop(0, 'rgba(6,8,22,0.78)'); g1.addColorStop(0.34, 'rgba(6,8,22,0.34)'); g1.addColorStop(0.7, 'rgba(6,8,22,0.34)'); g1.addColorStop(1, 'rgba(6,8,22,0.82)'); sx.fillStyle = g1; sx.fillRect(0, 0, W, H);
   const rg = sx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(0,0,0,0.5)'); sx.fillStyle = rg; sx.fillRect(0, 0, W, H);
 }
@@ -3304,12 +3305,21 @@ try { addEventListener('beforeinstallprompt', e => { e.preventDefault(); install
 const standalone = () => { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { return false; } };
 const isIOS = () => { try { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; } };
 function installApp() { if (installEv) { installEv.prompt(); installEv.userChoice.finally(() => { installEv = null; }); } else iosTip = T; }
+// the glowing logo is drawn once into a small picture (a blurred glow every frame is slow on phones)
+const LOGO = { key: '', cv: null, w: 0, h: 0, y1: 0 };
+function logoImg(big) {
+  const key = big.toFixed(1) + '|' + DPR; if (LOGO.key === key && LOGO.cv) return LOGO;
+  const w = Math.ceil(big * 9), h = Math.ceil(big * 2.7), y1 = big * 0.9, cv = document.createElement('canvas'); cv.width = Math.ceil(w * DPR); cv.height = Math.ceil(h * DPR); const c = cv.getContext('2d'); c.scale(DPR, DPR); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const line = (t, y, col, size, glow) => { c.font = 'bold ' + size + 'px ' + UIFONT; c.shadowColor = glow; c.shadowBlur = 26; c.lineWidth = size / 6; c.strokeStyle = OUT; c.strokeText(t, w / 2, y); c.fillStyle = col; c.fillText(t, w / 2, y); };
+  line('DEAD DROP', y1, '#ffe04a', big, 'rgba(255,190,40,0.65)'); line('BRAWL', y1 + big * 0.98, '#ff6a5a', big * 1.12, 'rgba(255,70,50,0.7)');
+  LOGO.key = key; LOGO.cv = cv; LOGO.w = w; LOGO.h = h; LOGO.y1 = y1; return LOGO;
+}
 function titleScreen() {
   if (!G.demo) { try { startDemo(); } catch (e) { G.demo = false; } }
   drawDemoBackdrop();
   const W = innerWidth, H = innerHeight, big = Math.min(62, W / 9.5, H / 6.5), ly0 = Math.max(big * 0.78, H * 0.11) + 4, bob = Math.sin(T * 2.2) * 3;
   // logo with a glow and a moving shine
-  sx.save(); sx.shadowColor = 'rgba(255,190,40,0.65)'; sx.shadowBlur = 26; write('DEAD DROP', W / 2, ly0 + bob, '#ffe04a', big); sx.shadowColor = 'rgba(255,70,50,0.7)'; write('BRAWL', W / 2, ly0 + big * 0.98 + bob, '#ff6a5a', big * 1.12); sx.restore();
+  { const L = logoImg(big); sx.drawImage(L.cv, W / 2 - L.w / 2, ly0 + bob - L.y1, L.w, L.h); }
   { const sh = ((T * 0.45) % 1.6) - 0.3; sx.save(); sx.beginPath(); sx.rect(W / 2 - big * 3, ly0 - big * 0.55 + bob, big * 6, big * 1.1); sx.clip(); sx.fillStyle = 'rgba(255,255,255,0.28)'; sx.translate(W / 2 - big * 3 + sh * big * 6, 0); sx.transform(1, 0, -0.4, 1, 0, 0); sx.fillRect(0, ly0 - big, big * 0.35, big * 2); sx.restore(); }
   write('KNOCK YOUR FRIENDS OFF THE EDGE', W / 2, ly0 + big * 1.72 + bob, '#c9d0ff', Math.max(10, Math.min(15, W / 48)));
   { const bw_ = Math.min(200, (innerWidth - 30) / 2); button(innerWidth / 2 - bw_ - 5, innerHeight - 90, bw_, 48, 'PLAY', '#2c9a50', () => { let seen = true; try { seen = !!localStorage.getItem('dd_brawl_tut'); } catch (e) { } if (!seen) startTutorial(); else { G.scene = 'chars'; hits = []; } }, 20); button(innerWidth / 2 + 5, innerHeight - 90, bw_, 48, 'ONLINE', '#3a5a9a', () => { G.scene = 'online'; BN.err = ''; hits = []; }, 18); }
